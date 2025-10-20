@@ -1,0 +1,1 @@
+ทำให้ register แล้วสร้าง profile instant และเพิ่มข้อมูลบาง field ของตาราง profile

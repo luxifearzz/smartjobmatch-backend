@@ -1,0 +1,305 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// =============================================
+// #️⃣ ENUMS (ชุดข้อมูลที่เป็นค่าคงที่)
+// =============================================
+
+// บทบาทของผู้ใช้ในระบบ
+enum UserRole {
+  ADMIN
+  APPLICANT
+  EMPLOYER
+}
+
+// สถานะของใบสมัครงาน
+enum ApplicationStatus {
+  PENDING
+  REVIEWED
+  REJECTED
+  ACCEPTED
+}
+
+// รูปแบบการทำงาน (หน้างาน,ผสม,ทางไกล)
+enum WorkplaceType {
+  ON_SITE
+  HYBRID
+  REMOTE
+}
+
+// Enum สำหรับประเภทของการแจ้งเตือน
+enum NotificationType {
+  NEW_APPLICATION // สำหรับ Employer: มีคนสมัครงานใหม่
+  APPLICATION_STATUS_UPDATE // สำหรับ Applicant: สถานะใบสมัครของคุณเปลี่ยนไป
+  NEW_JOB_MATCH // สำหรับ Applicant: มีงานใหม่ที่ตรงกับโปรไฟล์คุณ
+}
+
+// =============================================
+// 👤 กลุ่ม 1: ผู้ใช้, โปรไฟล์ และบริษัท
+// =============================================
+
+// ตารางหลักสำหรับเก็บข้อมูลการยืนยันตัวตนของผู้ใช้ทั้งหมด
+model User {
+  id                String   @id @default(uuid())
+  email             String   @unique
+  password          String? // รหัสผ่าน (สำหรับ local login)
+  googleId          String? // ID จาก Google (สำหรับ social login)
+  profilePictureUrl String?
+  role              UserRole
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  company   Company? @relation(fields: [companyId], references: [id])
+  companyId String?
+
+  profile               Profile?
+  applicationsTriggered AiAnalysisResult[]
+  notification          Notification[]
+}
+
+// ตารางเก็บข้อมูลบริษัทของผู้ว่าจ้าง
+model Company {
+  id          String   @id @default(uuid())
+  name        String
+  description String?  @db.Text
+  website     String?
+  logoUrl     String?
+  industry    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members  User[]
+  jobPosts JobPost[]
+}
+
+// ตารางเก็บข้อมูลโปรไฟล์เชิงลึกของผู้สมัครงาน
+model Profile {
+  id        String   @id @default(uuid())
+  firstName String
+  lastName  String
+  summary   String?  @db.Text
+  phone     String?
+  resumeUrl String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id])
+  userId String @unique // 1-to-1 relationship กับ User
+
+  experiences       Experience[]
+  educations        Education[]
+  skills            ProfileSkill[]
+  applications      Application[]
+  aiAnalysisResults AiAnalysisResult[]
+}
+
+// =============================================
+// 📚 กลุ่ม 2: ประวัติและทักษะของผู้สมัคร
+// =============================================
+
+// ตารางเก็บประวัติการทำงานของผู้สมัคร
+model Experience {
+  id          String    @id @default(uuid())
+  jobTitle    String
+  companyName String
+  description String?   @db.Text
+  startDate   DateTime? @db.Date
+  endDate     DateTime? @db.Date
+
+  profile   Profile @relation(fields: [profileId], references: [id])
+  profileId String
+}
+
+// ตารางเก็บประวัติการศึกษาของผู้สมัคร
+model Education {
+  id             String  @id @default(uuid())
+  university     String
+  fieldOfStudy   String?
+  graduationYear Int?
+
+  profile       Profile     @relation(fields: [profileId], references: [id])
+  profileId     String
+  degreeLevel   DegreeLevel @relation(fields: [degreeLevelId], references: [id])
+  degreeLevelId String
+}
+
+// ตาราง Master สำหรับเก็บชื่อทักษะทั้งหมดในระบบ
+model Skill {
+  id   String @id @default(uuid())
+  name String @unique
+
+  profileSkills   ProfileSkill[]
+  jobRequirements JobRequirement[]
+}
+
+// =============================================
+// 💼 กลุ่ม 3: ประกาศงานและเงื่อนไข
+// =============================================
+
+// ตารางหลักสำหรับเก็บข้อมูลประกาศรับสมัครงาน
+model JobPost {
+  id            String        @id @default(uuid())
+  title         String
+  description   String        @db.Text
+  salaryMin     Float?
+  salaryMax     Float?
+  currency      String?
+  isActive      Boolean       @default(true)
+  workplaceType WorkplaceType
+  postedAt      DateTime      @default(now())
+
+  company           Company          @relation(fields: [companyId], references: [id])
+  companyId         String
+  location          Location?        @relation(fields: [locationId], references: [id])
+  locationId        String?
+  employmentType    EmploymentType?  @relation(fields: [employmentTypeId], references: [id])
+  employmentTypeId  String?
+  experienceLevel   ExperienceLevel? @relation(fields: [experienceLevelId], references: [id])
+  experienceLevelId String?
+  category          Category?        @relation(fields: [categoryId], references: [id])
+  categoryId        String?
+
+  skillRequirements     JobRequirement[]
+  educationRequirements JobEducationRequirement[]
+  applications          Application[]
+  aiAnalysisResults     AiAnalysisResult[]
+}
+
+// =============================================
+// 🏷️ กลุ่ม 4: ตารางหมวดหมู่ (Lookup Tables)
+// =============================================
+
+// ตารางเก็บข้อมูลสถานที่
+model Location {
+  id       String  @id @default(uuid())
+  city     String?
+  province String?
+  country  String
+
+  jobPosts JobPost[]
+}
+
+// ตารางเก็บหมวดหมู่งาน (e.g., IT, Marketing)
+model Category {
+  id   String @id @default(uuid())
+  name String @unique
+
+  jobPosts JobPost[]
+}
+
+// ตารางเก็บประเภทการจ้างงาน (e.g., Full-time, Part-time)
+model EmploymentType {
+  id   String @id @default(uuid())
+  name String @unique
+
+  jobPosts JobPost[]
+}
+
+// ตารางเก็บระดับประสบการณ์ที่ต้องการ (e.g., Entry Level, Senior)
+model ExperienceLevel {
+  id   String @id @default(uuid())
+  name String @unique
+
+  jobPosts JobPost[]
+}
+
+// ตารางเก็บระดับวุฒิการศึกษา (e.g., ปริญญาตรี, ปริญญาโท)
+model DegreeLevel {
+  id   String @id @default(uuid())
+  name String @unique
+
+  educationRequirements JobEducationRequirement[]
+  educations            Education[]
+}
+
+// =============================================
+// 🔗 กลุ่ม 5: ตารางเชื่อมและกิจกรรม
+// =============================================
+
+// ตารางเชื่อมระหว่าง Profile และ Skill (ผู้สมัครมีทักษะอะไรบ้าง)
+model ProfileSkill {
+  profile   Profile @relation(fields: [profileId], references: [id])
+  profileId String
+  skill     Skill   @relation(fields: [skillId], references: [id])
+  skillId   String
+
+  @@id([profileId, skillId])
+}
+
+// ตารางเชื่อมระหว่าง JobPost และ Skill (ประกาศงานต้องการทักษะอะไรบ้าง)
+model JobRequirement {
+  jobPost   JobPost @relation(fields: [jobPostId], references: [id])
+  jobPostId String
+  skill     Skill   @relation(fields: [skillId], references: [id])
+  skillId   String
+
+  @@id([jobPostId, skillId])
+}
+
+// ตารางเก็บเงื่อนไขด้านการศึกษาของประกาศงาน
+model JobEducationRequirement {
+  id           String  @id @default(uuid())
+  fieldOfStudy String?
+  isOptional   Boolean @default(false)
+
+  jobPost       JobPost     @relation(fields: [jobPostId], references: [id])
+  jobPostId     String
+  degreeLevel   DegreeLevel @relation(fields: [degreeLevelId], references: [id])
+  degreeLevelId String
+}
+
+// ตารางบันทึกการสมัครงานของผู้ใช้
+model Application {
+  id                      String            @id @default(uuid())
+  status                  ApplicationStatus @default(PENDING)
+  appliedAt               DateTime          @default(now())
+  matchScoreAtApplication Int // เก็บ snapshot คะแนน ณ วันที่สมัคร
+
+  profile   Profile @relation(fields: [profileId], references: [id])
+  profileId String
+  jobPost   JobPost @relation(fields: [jobPostId], references: [id])
+  jobPostId String
+
+  @@unique([profileId, jobPostId]) // ผู้สมัคร 1 คน สมัครงาน 1 ตำแหน่งได้ครั้งเดียว
+}
+
+// ตารางเก็บผลการวิเคราะห์เชิงลึกด้วย AI (Gemini)
+model AiAnalysisResult {
+  id           String   @id @default(uuid())
+  aiScore      Int
+  strengths    Json     @db.JsonB // จุดแข็ง
+  weaknesses   Json     @db.JsonB // จุดที่ต้องพิจารณา
+  summary      String   @db.Text
+  modelVersion String
+  createdAt    DateTime @default(now())
+
+  profile           Profile @relation(fields: [profileId], references: [id])
+  profileId         String
+  jobPost           JobPost @relation(fields: [jobPostId], references: [id])
+  jobPostId         String
+  triggeredByUser   User    @relation(fields: [triggeredByUserId], references: [id])
+  triggeredByUserId String
+}
+
+// ตารางสำหรับเก็บข้อมูลการแจ้งเตือน
+model Notification {
+  id        String           @id @default(uuid())
+  message   String           @db.Text // ข้อความที่จะแสดง
+  isRead    Boolean          @default(false) // สถานะว่าอ่านแล้วหรือยัง
+  type      NotificationType // ประเภทของการแจ้งเตือน
+  linkUrl   String? // URL ที่จะพาไปเมื่อคลิก (e.g., /applications/123)
+  createdAt DateTime         @default(now())
+
+  // ความสัมพันธ์: การแจ้งเตือนนี้เป็นของใคร
+  recipient   User   @relation(fields: [recipientId], references: [id])
+  recipientId String
+}
