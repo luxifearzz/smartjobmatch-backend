@@ -106,6 +106,7 @@ model Profile {
   skills            ProfileSkill[]
   applications      Application[]
   aiAnalysisResults AiAnalysisResult[]
+  savedJobs         SavedJob[]
 }
 
 // =============================================
@@ -182,6 +183,7 @@ model JobPost {
   educationRequirements JobEducationRequirement[]
   applications          Application[]
   aiAnalysisResults     AiAnalysisResult[]
+  savedByProfiles       SavedJob[]
 }
 
 // =============================================
@@ -318,4 +320,15 @@ model Notification {
   // ความสัมพันธ์: การแจ้งเตือนนี้เป็นของใคร
   recipient   User   @relation(fields: [recipientId], references: [id])
   recipientId String
+}
+
+model SavedJob {
+  savedAt   DateTime @default(now()) // วันที่/เวลาที่บันทึก
+
+  profile   Profile @relation(fields: [profileId], references: [id])
+  profileId String  // Foreign Key to Profile
+  jobPost   JobPost @relation(fields: [jobPostId], references: [id])
+  jobPostId String  // Foreign Key to JobPost
+
+  @@id([profileId, jobPostId]) // Composite Primary Key: ผู้ใช้ 1 คน บันทึกงาน 1 งานได้ครั้งเดียว
 }
