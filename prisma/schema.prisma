@@ -280,32 +280,44 @@ model Application {
   id                      String            @id @default(uuid())
   status                  ApplicationStatus @default(PENDING)
   appliedAt               DateTime          @default(now())
-  matchScoreAtApplication Int // เก็บ snapshot คะแนน ณ วันที่สมัคร
 
   profile   Profile @relation(fields: [profileId], references: [id])
   profileId String
   jobPost   JobPost @relation(fields: [jobPostId], references: [id])
   jobPostId String
 
-  @@unique([profileId, jobPostId]) // ผู้สมัคร 1 คน สมัครงาน 1 ตำแหน่งได้ครั้งเดียว
+  aiAnalysisResult   AiAnalysisResult @relation(fields: [aiAnalysisResultId], references: [id])
+  aiAnalysisResultId String           @unique
+
+  @@unique([profileId, jobPostId])
 }
 
 // ตารางเก็บผลการวิเคราะห์เชิงลึกด้วย AI (Gemini)
 model AiAnalysisResult {
-  id           String   @id @default(uuid())
-  aiScore      Int
-  strengths    Json     @db.JsonB // จุดแข็ง
-  weaknesses   Json     @db.JsonB // จุดที่ต้องพิจารณา
-  summary      String   @db.Text
-  modelVersion String
-  createdAt    DateTime @default(now())
+  id                String   @id @default(uuid())
+  aiScore           Int
+  strengths         Json     @db.JsonB
+  weaknesses        Json     @db.JsonB
+  summary           String   @db.Text
+  modelVersion      String
+  createdAt         DateTime @default(now())
 
+  resumeTextUsed    String?  @db.Text // (แก้ไขจาก JsonB เป็น Text)
+  resumeUrlUsed     String?
+
+  snapshottedEducation Json?  @db.JsonB
+  snapshottedExperience Json? @db.JsonB
+  snapshottedSkills Json?     @db.JsonB
+
+  // --- ความสัมพันธ์ ---
   profile           Profile @relation(fields: [profileId], references: [id])
   profileId         String
   jobPost           JobPost @relation(fields: [jobPostId], references: [id])
   jobPostId         String
   triggeredByUser   User    @relation(fields: [triggeredByUserId], references: [id])
   triggeredByUserId String
+
+  Application       Application?
 }
 
 // ตารางสำหรับเก็บข้อมูลการแจ้งเตือน
