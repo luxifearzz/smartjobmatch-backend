@@ -244,12 +244,6 @@ model ProfileSkill {
   skill     Skill   @relation(fields: [skillId], references: [id])
   skillId   String
 
-  // เก็บข้อความดิบจาก Resume เพื่อใช้ป้อนให้ AI
-  resumeText String?  @db.Text 
-
-  // สถานะความเป็นส่วนตัว (ค่าเริ่มต้นคือ false)
-  isSearchable Boolean @default(false) // อนุญาตให้ Employer ค้นหาเจอหรือไม่
-
   @@id([profileId, skillId])
 }
 
