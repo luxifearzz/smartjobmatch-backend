@@ -11,12 +11,14 @@ async function bootstrap() {
     .setDescription('The SmartJobMatch API description')
     .setVersion('0.1')
     .addBearerAuth()
+    .addServer('/api/v1')
     .build();
 
-  app.setGlobalPrefix('api/v1');
-
   const document = SwaggerModule.createDocument(app, config);
+
   SwaggerModule.setup('api/v1', app, document);
+
+  app.setGlobalPrefix('api/v1');
 
   app.useGlobalPipes(new ValidationPipe());
   app.enableShutdownHooks();
