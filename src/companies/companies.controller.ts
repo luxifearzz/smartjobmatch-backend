@@ -12,6 +12,7 @@ import {
 import { CompaniesService } from './companies.service';
 import { CreateCompanyDto } from './dto/create-company.dto';
 import { UpdateCompanyDto } from './dto/update-company.dto';
+import { AddUserToCompanyDto } from './dto/add-user-to-company.dto';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -77,6 +78,34 @@ export class CompaniesController {
     return this.companiesService.updateMyCompany(
       req.user.sub,
       updateCompanyDto,
+    );
+  }
+
+  @Post('members')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.EMPLOYER)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'เพิ่มผู้ใช้อื่นเข้าไปในบริษัท' })
+  @ApiResponse({
+    status: 201,
+    description: 'เพิ่มผู้ใช้เข้าไปในบริษัทสำเร็จ',
+  })
+  @ApiResponse({
+    status: 403,
+    description: 'คุณต้องอยู่ในบริษัทก่อนจึงจะสามารถเพิ่มผู้ใช้อื่นได้',
+  })
+  @ApiResponse({ status: 404, description: 'ไม่พบผู้ใช้ที่ต้องการเพิ่ม' })
+  @ApiResponse({
+    status: 409,
+    description: 'ผู้ใช้นี้อยู่ในบริษัทอยู่แล้ว',
+  })
+  addUserToCompany(
+    @Req() req: Request & { user: UserJwtDto },
+    @Body() addUserToCompanyDto: AddUserToCompanyDto,
+  ) {
+    return this.companiesService.addUserToCompany(
+      req.user.sub,
+      addUserToCompanyDto,
     );
   }
 

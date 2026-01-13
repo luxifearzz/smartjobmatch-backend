@@ -8,6 +8,7 @@ import {
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateCompanyDto } from './dto/create-company.dto';
 import { UpdateCompanyDto } from './dto/update-company.dto';
+import { AddUserToCompanyDto } from './dto/add-user-to-company.dto';
 
 @Injectable()
 export class CompaniesService {
@@ -104,6 +105,60 @@ export class CompaniesService {
     return this.prisma.company.update({
       where: { id: user.companyId },
       data: updateCompanyDto,
+    });
+  }
+
+  /**
+   * เพิ่มผู้ใช้อื่นเข้าไปในบริษัท (เฉพาะผู้ใช้ที่อยู่ในบริษัทแล้วเท่านั้น)
+   */
+  async addUserToCompany(
+    userId: string,
+    addUserToCompanyDto: AddUserToCompanyDto,
+  ) {
+    // 1. ตรวจสอบว่าผู้ใช้ปัจจุบันอยู่ในบริษัทหรือไม่
+    const currentUser = await this.prisma.user.findUnique({
+      where: { id: userId },
+    });
+
+    if (!currentUser) {
+      throw new UnauthorizedException('User not found.');
+    }
+
+    if (!currentUser.companyId) {
+      throw new ForbiddenException(
+        'คุณต้องอยู่ในบริษัทก่อนจึงจะสามารถเพิ่มผู้ใช้อื่นได้',
+      );
+    }
+
+    // 2. ค้นหาผู้ใช้ที่ต้องการเพิ่มด้วยอีเมล
+    const targetUser = await this.prisma.user.findUnique({
+      where: { email: addUserToCompanyDto.email },
+    });
+
+    if (!targetUser) {
+      throw new NotFoundException('ไม่พบผู้ใช้ที่ต้องการเพิ่ม');
+    }
+
+    // 3. ตรวจสอบว่าผู้ใช้ที่ต้องการเพิ่มอยู่ในบริษัทอื่นอยู่แล้วหรือไม่
+    if (targetUser.companyId) {
+      if (targetUser.companyId === currentUser.companyId) {
+        throw new ConflictException('ผู้ใช้นี้อยู่ในบริษัทของคุณอยู่แล้ว');
+      }
+      throw new ConflictException('ผู้ใช้นี้อยู่ในบริษัทอื่นอยู่แล้ว');
+    }
+
+    // 4. เพิ่มผู้ใช้เข้าไปในบริษัทเดียวกัน
+    return this.prisma.user.update({
+      where: { id: targetUser.id },
+      data: { companyId: currentUser.companyId },
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        companyId: true,
+        role: true,
+      },
     });
   }
 

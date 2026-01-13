@@ -23,6 +23,11 @@ async function bootstrap() {
   app.useGlobalPipes(new ValidationPipe());
   app.enableShutdownHooks();
 
+  app.enableCors({
+    origin: '*', // or ['http://localhost:5173', ...] if you host a real frontend
+    methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
+  });
+
   await app.listen(process.env.PORT ?? 3000);
 }
 bootstrap();

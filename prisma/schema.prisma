@@ -106,7 +106,7 @@ model Profile {
   skills            ProfileSkill[]
   applications      Application[]
   aiAnalysisResults AiAnalysisResult[]
-  savedJobs         SavedJob[]
+  bookmarkedJobs    BookmarkedJob[]
 }
 
 // =============================================
@@ -183,7 +183,7 @@ model JobPost {
   educationRequirements JobEducationRequirement[]
   applications          Application[]
   aiAnalysisResults     AiAnalysisResult[]
-  savedByProfiles       SavedJob[]
+  bookmarkedByProfiles       BookmarkedJob[]
 }
 
 // =============================================
@@ -328,7 +328,7 @@ model Notification {
   recipientId String
 }
 
-model SavedJob {
+model BookmarkedJob {
   savedAt   DateTime @default(now()) // วันที่/เวลาที่บันทึก
 
   profile   Profile @relation(fields: [profileId], references: [id])
