@@ -8,6 +8,7 @@ import { ConfigModule } from '@nestjs/config';
 import { UsersModule } from './users/users.module';
 import { CompaniesModule } from './companies/companies.module';
 import { AiModule } from './ai/ai.module';
+import { ProfilesModule } from './profiles/profiles.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { AiModule } from './ai/ai.module';
     UsersModule,
     CompaniesModule,
     AiModule,
+    ProfilesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

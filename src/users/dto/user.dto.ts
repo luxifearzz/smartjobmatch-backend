@@ -1,13 +1,16 @@
-import { Exclude, Expose } from 'class-transformer';
+import { $Enums } from '@prisma/client';
 
-@Exclude()
 export class UserDto {
-  @Expose()
   readonly id: string;
-  @Expose()
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
   readonly email: string;
-  @Expose()
-  readonly profilePictureUrl?: string;
-  @Expose()
-  readonly role: string;
+  readonly password: string | null;
+  readonly role: $Enums.UserRole;
+  readonly googleId: string | null;
+  readonly profilePictureUrl: string | null;
+  readonly firstName: string | null;
+  readonly lastName: string | null;
+  readonly phone: string | null;
+  readonly companyId: string | null;
 }

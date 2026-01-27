@@ -8,5 +8,6 @@ import { PdfModule } from '../pdf/pdf.module';
   imports: [PdfModule],
   controllers: [AiController],
   providers: [AiService],
+  exports: [AiService],
 })
 export class AiModule {}

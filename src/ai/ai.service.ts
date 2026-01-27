@@ -6,8 +6,9 @@ import {
 import { GenerateContentResponse, GoogleGenAI } from '@google/genai';
 import { PdfService } from '../pdf/pdf.service';
 import ObjectSchema from './dto/ObjectSchema';
-import ExtractResumeInfoDto from './dto/ExtractResumeInfoDto';
-import AnalyzeJobMatchingDto from './dto/AnalyzeJobMatchingDto';
+import ExtractResumeInfoDto from './dto/extract-resume-info.dto';
+import AnalyzeJobMatchingDto from './dto/analyze-job-matching.dto';
+import { ResumeDto } from './dto/resume.dto';
 
 @Injectable()
 export class AiService implements OnModuleInit {
@@ -66,15 +67,15 @@ export class AiService implements OnModuleInit {
    */
   async extractResumeInfo(
     extractResumeInfoDto: ExtractResumeInfoDto,
-  ): Promise<any> {
+  ): Promise<ResumeDto> {
     const prompt = `
       Extract information from the following resume and convert it to JSON according to the specified structure.
       
       Information to extract:
       1. Personal information (User table): First name, last name, phone number
       2. Profile summary (Profile table): Summary of experience and key skills
-      3. Work experience (Experience table): Job title, company, description, start date, end date (if available)
-      4. Education (Education table): University, field of study, graduation year, degree level (e.g., Bachelor's, Master's, Doctorate)
+      3. Work experience (Experience table): Job title, company, description, start date, end date (if available). not include personal project
+      4. Education (Education table): University, field of study, graduation year, degree level (e.g., Bachelor's, Master's, Doctorate), degree name (e.g., Bachelor's of Science).
       5. Skills: List all skills found (e.g., Programming, English, Leadership)
       
       Notes:
@@ -114,7 +115,7 @@ export class AiService implements OnModuleInit {
         // Experience array
         experiences: {
           type: 'array',
-          description: 'List of work experience',
+          description: 'List of work experience. not include personal project.',
           items: {
             type: 'object',
             properties: {
@@ -167,10 +168,15 @@ export class AiService implements OnModuleInit {
               degreeLevel: {
                 type: 'string',
                 description:
-                  'Degree level (e.g., "Bachelor\'s Degree", "Master\'s", "Doctorate")',
+                  'Degree level (e.g., "Bachelor\'s Degree", "Master\'s", "Doctorate") not include degree name (e.g., "Bachelor\'s of Science")',
+              },
+              degreeName: {
+                type: 'string',
+                description:
+                  'Degree Name (e.g., "Bachelor\'s of Science", "Master of Business Administration"',
               },
             },
-            required: ['university', 'degreeLevel'],
+            required: ['university', 'degreeLevel', 'degreeName'],
           },
         },
         // Skills array
@@ -194,7 +200,10 @@ export class AiService implements OnModuleInit {
       ],
     };
 
-    return this.askAI(prompt, responseSchema as ObjectSchema);
+    return (await this.askAI(
+      prompt,
+      responseSchema as ObjectSchema,
+    )) as ResumeDto;
   }
 
   /**

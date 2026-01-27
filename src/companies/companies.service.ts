@@ -9,20 +9,22 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateCompanyDto } from './dto/create-company.dto';
 import { UpdateCompanyDto } from './dto/update-company.dto';
 import { AddUserToCompanyDto } from './dto/add-user-to-company.dto';
+import { UsersService } from 'src/users/users.service';
 
 @Injectable()
 export class CompaniesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly userService: UsersService,
+  ) {}
 
   /**
    * สร้างบริษัทใหม่ และผูกกับ User ที่สร้าง
    */
   async create(userId: string, createCompanyDto: CreateCompanyDto) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-    });
+    const user = await this.userService.getUserDetailsById(userId);
 
-    if (!user) {
+    if (user == null) {
       throw new UnauthorizedException('User not found.');
     }
 
@@ -83,6 +85,7 @@ export class CompaniesService {
     if (!user.companyId || !user.company) {
       throw new NotFoundException('คุณยังไม่มีข้อมูลบริษัท');
     }
+
     return user.company;
   }
 

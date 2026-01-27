@@ -1,0 +1,260 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from 'src/prisma/prisma.service';
+import { UpdateProfileDto } from './dto/update-profile.dto';
+import { ResumeDto } from 'src/ai/dto/resume.dto';
+
+@Injectable()
+export class ProfilesService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private readonly profileInclude = {
+    user: {
+      omit: {
+        password: true,
+      },
+    },
+    experiences: true,
+    educations: {
+      include: {
+        degreeLevel: true,
+      },
+    },
+    skills: {
+      include: {
+        skill: true,
+      },
+    },
+  } as const;
+
+  async createEmpty(userId: string) {
+    return this.prisma.profile.create({
+      data: { userId },
+    });
+  }
+
+  /**
+   * Create or update a profile for an applicant user.
+   * Uses `userId` as the unique key (1 user = 1 profile).
+   */
+  async create(
+    userId: string,
+    resumeUrl: string,
+    resumeText: string,
+    resumeDto: ResumeDto,
+  ) {
+    const {
+      firstName,
+      lastName,
+      summary,
+      experiences,
+      educations,
+      skills,
+      phone,
+    } = resumeDto;
+
+    return this.prisma.$transaction(async (tx) => {
+      // Update user info
+      await tx.user.update({
+        where: { id: userId },
+        data: { firstName, lastName, phone },
+      });
+
+      // Upsert profile (create or update, preserving existing profile ID and related records)
+      const profile = await tx.profile.upsert({
+        where: { userId },
+        create: {
+          resumeUrl,
+          resumeText,
+          summary,
+          userId,
+        },
+        update: {
+          resumeUrl,
+          resumeText,
+          summary,
+        },
+      });
+
+      // Delete old related records before creating new ones
+      const deleteOperations: Promise<unknown>[] = [
+        tx.experience.deleteMany({
+          where: { profileId: profile.id },
+        }),
+        tx.education.deleteMany({
+          where: { profileId: profile.id },
+        }),
+        tx.profileSkill.deleteMany({
+          where: { profileId: profile.id },
+        }),
+      ];
+
+      await Promise.all(deleteOperations);
+
+      // Prepare parallel operations for creating new experiences, educations, and skills
+      const createOperations: Promise<unknown>[] = [];
+
+      // Create experiences (if any)
+      if (experiences && experiences.length > 0) {
+        createOperations.push(
+          tx.experience.createMany({
+            data: experiences.map((exp) => ({
+              jobTitle: exp.jobTitle,
+              companyName: exp.companyName,
+              description: exp.description,
+              startDate: exp.startDate ? new Date(exp.startDate) : undefined,
+              endDate: exp.endDate ? new Date(exp.endDate) : undefined,
+              profileId: profile.id,
+            })),
+          }),
+        );
+      }
+
+      // Create educations (if any)
+      if (educations && educations.length > 0) {
+        createOperations.push(
+          Promise.all(
+            educations.map(async (edu) => {
+              // Find or create degree level by name
+              const degreeLevelName: string =
+                typeof edu.degreeLevel === 'string' && edu.degreeLevel
+                  ? (edu.degreeLevel as string)
+                  : 'Unknown';
+              const degreeLevel = await tx.degreeLevel.upsert({
+                where: { name: degreeLevelName },
+                create: { name: degreeLevelName },
+                update: {},
+              });
+
+              // Create education with the degree level ID
+              return tx.education.create({
+                data: {
+                  university: edu.university,
+                  fieldOfStudy: edu.fieldOfStudy,
+                  graduationYear: edu.graduationYear,
+                  degreeName: edu.degreeName,
+                  degreeLevelId: degreeLevel.id,
+                  profileId: profile.id,
+                },
+              });
+            }),
+          ),
+        );
+      }
+
+      // Process skills in parallel (if any)
+      if (skills && skills.length > 0) {
+        createOperations.push(
+          Promise.all(
+            skills.map(async (skillName) => {
+              // Find or create skill
+              const skill = await tx.skill.upsert({
+                where: { name: skillName },
+                create: { name: skillName },
+                update: {},
+              });
+
+              // Link skill to profile
+              return tx.profileSkill.create({
+                data: {
+                  profileId: profile.id,
+                  skillId: skill.id,
+                },
+              });
+            }),
+          ),
+        );
+      }
+
+      // Wait for all create operations to complete
+      await Promise.all(createOperations);
+
+      // Return profile with all relations
+      return tx.profile.findUnique({
+        where: { id: profile.id },
+        include: this.profileInclude,
+      });
+    });
+  }
+
+  async setIsSearchable(
+    userId: string,
+    profileId: string,
+    isSearchable: boolean,
+  ) {
+    try {
+      return await this.prisma.profile.update({
+        where: { id: profileId, userId },
+        data: { isSearchable },
+        include: this.profileInclude,
+      });
+    } catch (_) {
+      throw new NotFoundException("Profile for this 'userId' not found.");
+    }
+  }
+
+  findAll() {
+    return this.prisma.profile.findMany({
+      include: this.profileInclude,
+    });
+  }
+
+  async findOne(profileId: string) {
+    const profile = await this.prisma.profile.findUnique({
+      where: { id: profileId },
+      include: this.profileInclude,
+    });
+
+    if (!profile) {
+      throw new NotFoundException('Profile not found.');
+    }
+
+    return profile;
+  }
+
+  async findByUserId(userId: string) {
+    const profile = await this.prisma.profile.findUnique({
+      where: { userId },
+      include: this.profileInclude,
+    });
+
+    if (!profile) {
+      throw new NotFoundException('Profile not found.');
+    }
+
+    return profile;
+  }
+
+  async update(profileId: string, updateProfileDto: UpdateProfileDto) {
+    try {
+      return await this.prisma.profile.update({
+        where: { id: profileId },
+        data: updateProfileDto,
+        include: this.profileInclude,
+      });
+    } catch (_) {
+      throw new NotFoundException('Profile not found.');
+    }
+  }
+
+  async updateByUserId(userId: string, updateProfileDto: UpdateProfileDto) {
+    try {
+      return await this.prisma.profile.update({
+        where: { userId },
+        data: updateProfileDto,
+        include: this.profileInclude,
+      });
+    } catch (_) {
+      throw new NotFoundException('Profile not found.');
+    }
+  }
+
+  async remove(profileId: string) {
+    try {
+      return await this.prisma.profile.delete({
+        where: { id: profileId },
+      });
+    } catch (_) {
+      throw new NotFoundException('Profile not found.');
+    }
+  }
+}

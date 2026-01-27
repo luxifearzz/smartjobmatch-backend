@@ -69,6 +69,7 @@ model User {
   profile               Profile?
   applicationsTriggered AiAnalysisResult[]
   notification          Notification[]
+  bookmarkedJobs        BookmarkedJob[]
 }
 
 // ตารางเก็บข้อมูลบริษัทของผู้ว่าจ้าง
@@ -106,7 +107,6 @@ model Profile {
   skills            ProfileSkill[]
   applications      Application[]
   aiAnalysisResults AiAnalysisResult[]
-  bookmarkedJobs    BookmarkedJob[]
 }
 
 // =============================================
@@ -117,7 +117,7 @@ model Profile {
 model Experience {
   id          String    @id @default(uuid())
   jobTitle    String
-  companyName String
+  companyName String?
   description String?   @db.Text
   startDate   DateTime? @db.Date
   endDate     DateTime? @db.Date
@@ -132,6 +132,7 @@ model Education {
   university     String
   fieldOfStudy   String?
   graduationYear Int?
+  degreeName     String
 
   profile       Profile     @relation(fields: [profileId], references: [id])
   profileId     String
@@ -183,7 +184,7 @@ model JobPost {
   educationRequirements JobEducationRequirement[]
   applications          Application[]
   aiAnalysisResults     AiAnalysisResult[]
-  bookmarkedByProfiles       BookmarkedJob[]
+  bookmarkedByUser      BookmarkedJob[]
 }
 
 // =============================================
@@ -331,10 +332,10 @@ model Notification {
 model BookmarkedJob {
   savedAt   DateTime @default(now()) // วันที่/เวลาที่บันทึก
 
-  profile   Profile @relation(fields: [profileId], references: [id])
-  profileId String  // Foreign Key to Profile
+  user      User    @relation(fields: [userId], references: [id])
+  userId    String  // Foreign Key to User
   jobPost   JobPost @relation(fields: [jobPostId], references: [id])
   jobPostId String  // Foreign Key to JobPost
 
-  @@id([profileId, jobPostId]) // Composite Primary Key: ผู้ใช้ 1 คน บันทึกงาน 1 งานได้ครั้งเดียว
+  @@id([userId, jobPostId]) // Composite Primary Key: ผู้ใช้ 1 คน บันทึกงาน 1 งานได้ครั้งเดียว
 }

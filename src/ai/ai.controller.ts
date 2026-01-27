@@ -8,8 +8,8 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { AiService } from './ai.service';
-import ExtractResumeInfoDto from './dto/ExtractResumeInfoDto';
-import AnalyzeJobMatchingDto from './dto/AnalyzeJobMatchingDto';
+import ExtractResumeInfoDto from './dto/extract-resume-info.dto';
+import AnalyzeJobMatchingDto from './dto/analyze-job-matching.dto';
 
 @Controller('ai')
 export class AiController {

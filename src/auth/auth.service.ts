@@ -5,20 +5,23 @@ import { plainToInstance } from 'class-transformer';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { RegisterUserDto } from './dto/register-user.dto';
 import { UserJwtDto } from './dto/user-jwt.dto';
+import { UsersService } from 'src/users/users.service';
+import { UserRole } from '@prisma/client';
+import { ProfilesService } from 'src/profiles/profiles.service';
 
 @Injectable()
 export class AuthService {
   constructor(
     private prisma: PrismaService,
     private jwtService: JwtService,
+    private userService: UsersService,
+    private profileService: ProfilesService,
   ) {}
 
   async register(registerUserDto: RegisterUserDto) {
     const { email, password, role } = registerUserDto;
 
-    const existingUser = await this.prisma.user.findUnique({
-      where: { email },
-    });
+    const existingUser = await this.userService.getUserDetailsByEmail(email);
     if (existingUser) {
       throw new ConflictException('อีเมลนี้ถูกใช้งานแล้ว');
     }
@@ -32,6 +35,10 @@ export class AuthService {
         role,
       },
     });
+
+    if (role == UserRole.APPLICANT) {
+      await this.profileService.createEmpty(user.id);
+    }
 
     const { password: _, ...result } = user;
 
