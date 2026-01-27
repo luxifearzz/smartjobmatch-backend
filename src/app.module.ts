@@ -9,6 +9,7 @@ import { UsersModule } from './users/users.module';
 import { CompaniesModule } from './companies/companies.module';
 import { AiModule } from './ai/ai.module';
 import { ProfilesModule } from './profiles/profiles.module';
+import { ApplicationsModule } from './applications/applications.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { ProfilesModule } from './profiles/profiles.module';
     CompaniesModule,
     AiModule,
     ProfilesModule,
+    ApplicationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

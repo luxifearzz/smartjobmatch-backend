@@ -15,6 +15,10 @@ export class AiService implements OnModuleInit {
   private client: GoogleGenAI;
   private model: string = 'gemini-2.5-flash';
 
+  getModel() {
+    return this.model;
+  }
+
   constructor(private readonly pdfService: PdfService) {}
 
   onModuleInit() {
@@ -211,14 +215,31 @@ export class AiService implements OnModuleInit {
    */
   async analyzeJobMatching(
     analyzeJobMatchingDto: AnalyzeJobMatchingDto,
-  ): Promise<any> {
+  ): Promise<{
+    aiScore: number;
+    strengths: string[];
+    weaknesses: string[];
+    summary: string;
+  }> {
     const prompt = `
-      Analyze the suitability between the "applicant" and the "job position"
-      Applicant profile: ${JSON.stringify(analyzeJobMatchingDto.applicantSummary)}
-      Job details: ${JSON.stringify(analyzeJobMatchingDto.jobDescription)}
+      Analyze the suitability between the "applicant" and the "job position".
+
+      IMPORTANT: Use the following weight distribution when computing the final aiScore (0-100):
+      - Skills weight: ${analyzeJobMatchingDto.skillWeight}%
+      - Education weight: ${analyzeJobMatchingDto.educationWeight}%
+      - Experience weight: ${analyzeJobMatchingDto.experienceWeight}%
+
+      The three weights always sum to 100. Skills, education, and experience
+      should influence the score proportionally to these weights.
+
+      Applicant profile (already preprocessed text summary):
+      ${analyzeJobMatchingDto.applicantSummary}
+
+      Job details (already preprocessed text summary, including required skills and weights):
+      ${analyzeJobMatchingDto.jobDescription}
       
       Return JSON with the following fields:
-      - aiScore (0-100)
+      - aiScore (0-100) // already respecting the given weights
       - strengths (array of strengths)
       - weaknesses (array of areas for improvement)
       - summary (analysis summary)
@@ -229,7 +250,8 @@ export class AiService implements OnModuleInit {
       properties: {
         aiScore: {
           type: 'number',
-          description: 'Matching score (0-100)',
+          description:
+            'Matching score (0-100), weighted by skills/education/experience',
         },
         strengths: {
           type: 'array',
@@ -253,6 +275,16 @@ export class AiService implements OnModuleInit {
       required: ['aiScore', 'strengths', 'weaknesses', 'summary'],
     };
 
-    return this.askAI(prompt, responseSchema as ObjectSchema);
+    const result = (await this.askAI(
+      prompt,
+      responseSchema as ObjectSchema,
+    )) as {
+      aiScore: number;
+      strengths: string[];
+      weaknesses: string[];
+      summary: string;
+    };
+
+    return result;
   }
 }

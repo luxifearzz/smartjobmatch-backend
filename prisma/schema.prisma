@@ -49,19 +49,19 @@ enum NotificationType {
 
 // ตารางหลักสำหรับเก็บข้อมูลการยืนยันตัวตนของผู้ใช้ทั้งหมด
 model User {
-  id                String   @id @default(uuid())
-  email             String   @unique
+  id                String  @id @default(uuid())
+  email             String  @unique
   password          String?
   googleId          String?
   profilePictureUrl String?
-  
-  firstName         String?
-  lastName          String?
-  phone             String?
 
-  role              UserRole
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  firstName String?
+  lastName  String?
+  phone     String?
+
+  role      UserRole
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   company   Company? @relation(fields: [companyId], references: [id])
   companyId String?
@@ -89,12 +89,12 @@ model Company {
 
 // ตารางเก็บข้อมูลโปรไฟล์เชิงลึกของผู้สมัครงาน
 model Profile {
-  id        String   @id @default(uuid())
-  resumeUrl String?
-  resumeText   String?  @db.Text
-  isSearchable Boolean  @default(false)
+  id           String  @id @default(uuid())
+  resumeUrl    String?
+  resumeText   String? @db.Text
+  isSearchable Boolean @default(false)
 
-  summary   String?  @db.Text
+  summary String? @db.Text
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -165,9 +165,9 @@ model JobPost {
   workplaceType WorkplaceType
   postedAt      DateTime      @default(now())
 
-  skillWeight       Int           @default(1) // Weight รวมสำหรับหมวดหมู่ Skills
-  educationWeight   Int           @default(1) // Weight รวมสำหรับหมวดหมู่ Education
-  experienceWeight  Int           @default(1) // Weight รวมสำหรับหมวดหมู่ Experience
+  skillWeight      Int @default(34) // Weight รวมสำหรับหมวดหมู่ Skills
+  educationWeight  Int @default(33) // Weight รวมสำหรับหมวดหมู่ Education
+  experienceWeight Int @default(33) // Weight รวมสำหรับหมวดหมู่ Experience
 
   company           Company          @relation(fields: [companyId], references: [id])
   companyId         String
@@ -272,9 +272,9 @@ model JobEducationRequirement {
 
 // ตารางบันทึกการสมัครงานของผู้ใช้
 model Application {
-  id                      String            @id @default(uuid())
-  status                  ApplicationStatus @default(PENDING)
-  appliedAt               DateTime          @default(now())
+  id        String            @id @default(uuid())
+  status    ApplicationStatus @default(PENDING)
+  appliedAt DateTime          @default(now())
 
   profile   Profile @relation(fields: [profileId], references: [id])
   profileId String
@@ -289,20 +289,20 @@ model Application {
 
 // ตารางเก็บผลการวิเคราะห์เชิงลึกด้วย AI (Gemini)
 model AiAnalysisResult {
-  id                String   @id @default(uuid())
-  aiScore           Int
-  strengths         Json     @db.JsonB
-  weaknesses        Json     @db.JsonB
-  summary           String   @db.Text
-  modelVersion      String
-  createdAt         DateTime @default(now())
+  id           String   @id @default(uuid())
+  aiScore      Int
+  strengths    Json     @db.JsonB
+  weaknesses   Json     @db.JsonB
+  summary      String   @db.Text
+  modelVersion String
+  createdAt    DateTime @default(now())
 
-  resumeTextUsed    String?  @db.Text // (แก้ไขจาก JsonB เป็น Text)
-  resumeUrlUsed     String?
+  resumeTextUsed String? @db.Text // (แก้ไขจาก JsonB เป็น Text)
+  resumeUrlUsed  String?
 
-  snapshottedEducation Json?  @db.JsonB
+  snapshottedEducation  Json? @db.JsonB
   snapshottedExperience Json? @db.JsonB
-  snapshottedSkills Json?     @db.JsonB
+  snapshottedSkills     Json? @db.JsonB
 
   // --- ความสัมพันธ์ ---
   profile           Profile @relation(fields: [profileId], references: [id])
@@ -312,7 +312,7 @@ model AiAnalysisResult {
   triggeredByUser   User    @relation(fields: [triggeredByUserId], references: [id])
   triggeredByUserId String
 
-  Application       Application?
+  Application Application?
 }
 
 // ตารางสำหรับเก็บข้อมูลการแจ้งเตือน
@@ -330,12 +330,12 @@ model Notification {
 }
 
 model BookmarkedJob {
-  savedAt   DateTime @default(now()) // วันที่/เวลาที่บันทึก
+  savedAt DateTime @default(now()) // วันที่/เวลาที่บันทึก
 
   user      User    @relation(fields: [userId], references: [id])
-  userId    String  // Foreign Key to User
+  userId    String // Foreign Key to User
   jobPost   JobPost @relation(fields: [jobPostId], references: [id])
-  jobPostId String  // Foreign Key to JobPost
+  jobPostId String // Foreign Key to JobPost
 
   @@id([userId, jobPostId]) // Composite Primary Key: ผู้ใช้ 1 คน บันทึกงาน 1 งานได้ครั้งเดียว
 }

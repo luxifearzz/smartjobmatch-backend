@@ -52,6 +52,12 @@ export class ProfilesService {
       phone,
     } = resumeDto;
 
+    const parseDate = (value?: string | Date | null) => {
+      if (!value) return undefined;
+      const date = new Date(value);
+      return Number.isNaN(date.getTime()) ? undefined : date;
+    };
+
     return this.prisma.$transaction(async (tx) => {
       // Update user info
       await tx.user.update({
@@ -95,18 +101,24 @@ export class ProfilesService {
 
       // Create experiences (if any)
       if (experiences && experiences.length > 0) {
-        createOperations.push(
-          tx.experience.createMany({
-            data: experiences.map((exp) => ({
-              jobTitle: exp.jobTitle,
-              companyName: exp.companyName,
-              description: exp.description,
-              startDate: exp.startDate ? new Date(exp.startDate) : undefined,
-              endDate: exp.endDate ? new Date(exp.endDate) : undefined,
-              profileId: profile.id,
-            })),
-          }),
-        );
+        const sanitizedExperiences = experiences
+          .filter((exp) => !!exp.jobTitle) // jobTitle is required in schema
+          .map((exp) => ({
+            jobTitle: exp.jobTitle,
+            companyName: exp.companyName,
+            description: exp.description,
+            startDate: parseDate(exp.startDate),
+            endDate: parseDate(exp.endDate),
+            profileId: profile.id,
+          }));
+
+        if (sanitizedExperiences.length > 0) {
+          createOperations.push(
+            tx.experience.createMany({
+              data: sanitizedExperiences,
+            }),
+          );
+        }
       }
 
       // Create educations (if any)

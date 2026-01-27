@@ -73,7 +73,7 @@ export class CreateJobPostDto {
   isActive?: boolean;
 
   @ApiPropertyOptional({
-    description: 'ID ของสถานที่',
+    description: 'ID ของสถานที่ (ถ้าไม่ระบุจะใช้ location object แทน)',
     example: 'uuid-location-id',
   })
   @IsOptional()
@@ -81,7 +81,18 @@ export class CreateJobPostDto {
   locationId?: string;
 
   @ApiPropertyOptional({
-    description: 'ID ของประเภทการจ้างงาน',
+    description: 'ข้อมูลสถานที่ (จะสร้างใหม่ถ้ายังไม่มี)',
+    example: { city: 'Bangkok', province: 'Bangkok', country: 'Thailand' },
+  })
+  @IsOptional()
+  location?: {
+    city?: string;
+    province?: string;
+    country: string;
+  };
+
+  @ApiPropertyOptional({
+    description: 'ID ของประเภทการจ้างงาน (ถ้าไม่ระบุจะใช้ employmentType แทน)',
     example: 'uuid-employment-type-id',
   })
   @IsOptional()
@@ -89,7 +100,15 @@ export class CreateJobPostDto {
   employmentTypeId?: string;
 
   @ApiPropertyOptional({
-    description: 'ID ของระดับประสบการณ์',
+    description: 'ชื่อประเภทการจ้างงาน (จะสร้างใหม่ถ้ายังไม่มี)',
+    example: 'Full-time',
+  })
+  @IsOptional()
+  @IsString()
+  employmentType?: string;
+
+  @ApiPropertyOptional({
+    description: 'ID ของระดับประสบการณ์ (ถ้าไม่ระบุจะใช้ experienceLevel แทน)',
     example: 'uuid-experience-level-id',
   })
   @IsOptional()
@@ -97,7 +116,15 @@ export class CreateJobPostDto {
   experienceLevelId?: string;
 
   @ApiPropertyOptional({
-    description: 'ID ของหมวดหมู่งาน',
+    description: 'ชื่อระดับประสบการณ์ (จะสร้างใหม่ถ้ายังไม่มี)',
+    example: 'Senior',
+  })
+  @IsOptional()
+  @IsString()
+  experienceLevel?: string;
+
+  @ApiPropertyOptional({
+    description: 'ID ของหมวดหมู่งาน (ถ้าไม่ระบุจะใช้ category แทน)',
     example: 'uuid-category-id',
   })
   @IsOptional()
@@ -105,37 +132,45 @@ export class CreateJobPostDto {
   categoryId?: string;
 
   @ApiPropertyOptional({
-    description: 'Weight สำหรับทักษะ (ใช้ในการคำนวณคะแนน)',
-    example: 1,
-    default: 1,
+    description: 'ชื่อหมวดหมู่งาน (จะสร้างใหม่ถ้ายังไม่มี)',
+    example: 'Software Development',
+  })
+  @IsOptional()
+  @IsString()
+  category?: string;
+
+  @ApiPropertyOptional({
+    description: 'Weight สำหรับทักษะ (เปอร์เซ็นต์, รวมกับ educationWeight และ experienceWeight ต้องเท่ากับ 100)',
+    example: 40,
+    default: 34,
   })
   @IsOptional()
   @IsNumber()
-  @Min(1, { message: 'Weight ต้องมากกว่าหรือเท่ากับ 1' })
+  @Min(0, { message: 'Weight ต้องมากกว่าหรือเท่ากับ 0' })
   skillWeight?: number;
 
   @ApiPropertyOptional({
-    description: 'Weight สำหรับการศึกษา (ใช้ในการคำนวณคะแนน)',
-    example: 1,
-    default: 1,
+    description: 'Weight สำหรับการศึกษา (เปอร์เซ็นต์, รวมกับ skillWeight และ experienceWeight ต้องเท่ากับ 100)',
+    example: 30,
+    default: 33,
   })
   @IsOptional()
   @IsNumber()
-  @Min(1, { message: 'Weight ต้องมากกว่าหรือเท่ากับ 1' })
+  @Min(0, { message: 'Weight ต้องมากกว่าหรือเท่ากับ 0' })
   educationWeight?: number;
 
   @ApiPropertyOptional({
-    description: 'Weight สำหรับประสบการณ์ (ใช้ในการคำนวณคะแนน)',
-    example: 1,
-    default: 1,
+    description: 'Weight สำหรับประสบการณ์ (เปอร์เซ็นต์, รวมกับ skillWeight และ educationWeight ต้องเท่ากับ 100)',
+    example: 30,
+    default: 33,
   })
   @IsOptional()
   @IsNumber()
-  @Min(1, { message: 'Weight ต้องมากกว่าหรือเท่ากับ 1' })
+  @Min(0, { message: 'Weight ต้องมากกว่าหรือเท่ากับ 0' })
   experienceWeight?: number;
 
   @ApiPropertyOptional({
-    description: 'รายการ ID ของทักษะที่ต้องการ',
+    description: 'รายการ ID ของทักษะที่ต้องการ (ถ้าไม่ระบุจะใช้ skills แทน)',
     example: ['skill-id-1', 'skill-id-2'],
     type: [String],
   })
@@ -143,4 +178,14 @@ export class CreateJobPostDto {
   @IsArray()
   @IsString({ each: true })
   skillIds?: string[];
+
+  @ApiPropertyOptional({
+    description: 'รายการชื่อทักษะที่ต้องการ (จะสร้างใหม่ถ้ายังไม่มี)',
+    example: ['JavaScript', 'TypeScript', 'Node.js'],
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  skills?: string[];
 }

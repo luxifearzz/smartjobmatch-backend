@@ -19,6 +19,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from 'src/auth/guards/optional-jwt-auth.guard';
 import { RolesGuard } from 'src/auth/guards/roles.guard';
 import { Roles } from 'src/auth/decorators/roles.decorator';
 import { UserRole } from '@prisma/client';
@@ -62,18 +63,59 @@ export class JobPostsController {
     return this.jobPostsService.findAll();
   }
 
+  @Get('my-company')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.EMPLOYER, UserRole.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'ดึงประกาศงานทั้งหมดของบริษัทของฉัน' })
+  getMyCompanyJobPosts(@Req() req: Request & { user: UserJwtDto }) {
+    return this.jobPostsService.getMyCompanyJobPosts(req.user.sub);
+  }
+
+  @Get(':id/applications')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.EMPLOYER, UserRole.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'ดึงรายชื่อผู้สมัครงานของประกาศงาน' })
+  getApplications(
+    @Req() req: Request & { user: UserJwtDto },
+    @Param('id') id: string,
+  ) {
+    return this.jobPostsService.getApplicationsForJobPost(req.user.sub, id);
+  }
+
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.jobPostsService.findOne(+id);
+  @UseGuards(OptionalJwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'ดึงข้อมูลประกาศงานด้วย ID' })
+  findOne(
+    @Param('id') id: string,
+    @Req() req: Request & { user?: UserJwtDto },
+  ) {
+    // User is optional - if authenticated, pass userId; otherwise undefined
+    const userId = req.user?.sub;
+    return this.jobPostsService.findOne(id, userId);
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() updateJobPostDto: UpdateJobPostDto) {
-    return this.jobPostsService.update(+id, updateJobPostDto);
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.EMPLOYER, UserRole.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'อัปเดตประกาศงาน' })
+  update(
+    @Req() req: Request & { user: UserJwtDto },
+    @Param('id') id: string,
+    @Body() updateJobPostDto: UpdateJobPostDto,
+  ) {
+    return this.jobPostsService.update(req.user.sub, id, updateJobPostDto);
   }
 
   @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.jobPostsService.remove(+id);
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.EMPLOYER, UserRole.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'ลบประกาศงาน' })
+  remove(@Req() req: Request & { user: UserJwtDto }, @Param('id') id: string) {
+    return this.jobPostsService.remove(req.user.sub, id);
   }
 }
