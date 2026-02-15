@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Apply for Job</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 20px;
+      }
+      .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+      }
+      .nav {
+        margin-bottom: 20px;
+      }
+      .nav a {
+        padding: 10px 20px;
+        background: #4caf50;
+        color: white;
+        text-decoration: none;
+        display: inline-block;
+        margin-right: 10px;
+      }
+      button {
+        padding: 10px 20px;
+        background: #4caf50;
+        color: white;
+        border: none;
+        cursor: pointer;
+        font-size: 16px;
+      }
+      button:hover {
+        background: #45a049;
+      }
+      button:disabled {
+        background: #ccc;
+        cursor: not-allowed;
+      }
+      .logout {
+        background: #f44336;
+      }
+      .logout:hover {
+        background: #da190b;
+      }
+      .section {
+        margin: 20px 0;
+        padding: 20px;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+        background: #f9f9f9;
+      }
+      .section h3 {
+        margin-top: 0;
+        color: #4caf50;
+        border-bottom: 2px solid #4caf50;
+        padding-bottom: 10px;
+      }
+      .job-info {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 15px;
+        margin: 15px 0;
+      }
+      .info-item {
+        background: white;
+        padding: 10px;
+        border-radius: 4px;
+      }
+      .skill-tag {
+        display: inline-block;
+        background: #4caf50;
+        color: white;
+        padding: 5px 10px;
+        margin: 5px;
+        border-radius: 3px;
+      }
+      .message {
+        padding: 15px;
+        margin: 15px 0;
+        border-radius: 4px;
+      }
+      .error {
+        background: #f44336;
+        color: white;
+      }
+      .success {
+        background: #4caf50;
+        color: white;
+      }
+      .info {
+        background: #2196f3;
+        color: white;
+      }
+      .warning {
+        background: #ff9800;
+        color: white;
+      }
+      .apply-section {
+        background: white;
+        padding: 20px;
+        border: 2px solid #4caf50;
+        border-radius: 4px;
+        margin-top: 20px;
+      }
+      .apply-section h3 {
+        color: #4caf50;
+        margin-top: 0;
+      }
+      .profile-check {
+        background: #e3f2fd;
+        padding: 15px;
+        border-radius: 4px;
+        margin: 15px 0;
+      }
+      .profile-check ul {
+        margin: 10px 0;
+        padding-left: 20px;
+      }
+      .profile-check li {
+        margin: 5px 0;
+      }
+      .loading {
+        display: inline-block;
+        width: 20px;
+        height: 20px;
+        border: 3px solid #f3f3f3;
+        border-top: 3px solid #4caf50;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+        margin-left: 10px;
+      }
+      @keyframes spin {
+        0% {
+          transform: rotate(0deg);
+        }
+        100% {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <h1>Apply for Job</h1>
+      <button class="logout" onclick="logout()">Logout</button>
+    </div>
+
+    <div class="nav">
+      <a href="dashboard.html">Dashboard</a>
+      <a href="update-profile.html">Update Profile</a>
+      <a href="upload-resume.html">Upload Resume</a>
+      <a href="view-profile.html">View Profile</a>
+      <a href="apply-for-job.html">Browse & Apply Jobs</a>
+    </div>
+
+    <div id="message"></div>
+    <div id="content">Loading...</div>
+
+    <script>
+      const API_BASE = 'http://localhost:3000/api/v1';
+      const token = localStorage.getItem('token');
+      const userEmail = localStorage.getItem('userEmail');
+
+      if (!token) {
+        window.location.href = 'index.html';
+      }
+
+      function logout() {
+        localStorage.removeItem('token');
+        localStorage.removeItem('userEmail');
+        window.location.href = 'index.html';
+      }
+
+      function showMessage(message, type = 'info') {
+        const element = document.getElementById('message');
+        element.innerHTML = `<div class="message ${type}">${message}</div>`;
+        setTimeout(() => (element.innerHTML = ''), 5000);
+      }
+
+      function formatDate(dateString) {
+        if (!dateString) return 'Not specified';
+        const date = new Date(dateString);
+        return date.toLocaleDateString('en-US', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+        });
+      }
+
+      async function checkProfile() {
+        try {
+          const response = await fetch(`${API_BASE}/profiles`, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+
+          if (response.ok) {
+            const profiles = await response.json();
+            const myProfile = profiles.find((p) => p.user?.email === userEmail);
+            return myProfile;
+          }
+          return null;
+        } catch (error) {
+          console.error('Error checking profile:', error);
+          return null;
+        }
+      }
+
+      async function checkExistingApplication(jobPostId) {
+        try {
+          const response = await fetch(
+            `${API_BASE}/applications/my-applications`,
+            {
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
+            },
+          );
+
+          if (response.ok) {
+            const applications = await response.json();
+            return applications.find((app) => app.jobPostId === jobPostId);
+          }
+          return null;
+        } catch (error) {
+          console.error('Error checking applications:', error);
+          return null;
+        }
+      }
+
+      async function renderJobPicker() {
+        document.getElementById('content').innerHTML = `
+          <div class="section">
+            <h3>Browse & Apply</h3>
+            <p>Select a job below to view details and apply.</p>
+
+            <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 10px 0;">
+              <input
+                id="job-search"
+                type="text"
+                placeholder="Search by title..."
+                style="flex: 1; min-width: 240px; padding: 10px;"
+              />
+              <button type="button" onclick="loadJobList()">Search</button>
+            </div>
+
+            <div id="job-list">Loading jobs...</div>
+          </div>
+        `;
+
+        await loadJobList();
+      }
+
+      async function loadJobList() {
+        const listEl = document.getElementById('job-list');
+        if (!listEl) return;
+
+        const search = (
+          document.getElementById('job-search')?.value || ''
+        ).toLowerCase();
+
+        try {
+          const response = await fetch(`${API_BASE}/job-posts`, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+
+          if (!response.ok) {
+            throw new Error('Failed to load jobs');
+          }
+
+          let jobs = await response.json();
+          jobs = Array.isArray(jobs) ? jobs : [];
+
+          // Prefer active jobs first
+          jobs.sort((a, b) => Number(b.isActive) - Number(a.isActive));
+
+          if (search) {
+            jobs = jobs.filter((j) =>
+              String(j.title || '').toLowerCase().includes(search),
+            );
+          }
+
+          if (jobs.length === 0) {
+            listEl.innerHTML = '<p>No jobs found.</p>';
+            return;
+          }
+
+          listEl.innerHTML = jobs
+            .map((job) => {
+              const location = job.location
+                ? `${job.location.city || ''} ${job.location.province || ''} ${job.location.country || ''}`.trim()
+                : 'Not specified';
+
+              return `
+                <div class="section" style="background: white; cursor: pointer;" onclick="window.location.href='apply-for-job.html?id=${job.id}'">
+                  <div style="display:flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap;">
+                    <div>
+                      <h3 style="margin: 0;">${job.title}</h3>
+                      <div style="margin-top: 6px; color: #555;">
+                        <strong>Company:</strong> ${job.company?.name || 'N/A'} &nbsp;|&nbsp;
+                        <strong>Location:</strong> ${location}
+                      </div>
+                    </div>
+                    <div style="display:flex; gap: 10px; align-items:center;">
+                      <span style="font-weight: bold; color: ${job.isActive ? '#4caf50' : '#f44336'};">
+                        ${job.isActive ? 'Active' : 'Inactive'}
+                      </span>
+                      <button
+                        type="button"
+                        style="white-space: nowrap;"
+                        ${job.isActive ? '' : 'disabled'}
+                        onclick="event.stopPropagation(); window.location.href='apply-for-job.html?id=${job.id}'"
+                      >
+                        ${job.isActive ? 'View & Apply' : 'View'}
+                      </button>
+                    </div>
+                  </div>
+                  <p style="margin: 10px 0 0; color:#333;">
+                    ${(job.description || '').substring(0, 220)}${(job.description || '').length > 220 ? '...' : ''}
+                  </p>
+                </div>
+              `;
+            })
+            .join('');
+        } catch (error) {
+          listEl.innerHTML = `<div class="message error">Error: ${error.message}</div>`;
+        }
+      }
+
+      async function loadJobPostDetails() {
+        const urlParams = new URLSearchParams(window.location.search);
+        const jobPostId = urlParams.get('id');
+
+        if (!jobPostId) {
+          await renderJobPicker();
+          return;
+        }
+
+        try {
+          // Load job post
+          const jobResponse = await fetch(`${API_BASE}/job-posts/${jobPostId}`, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+
+          if (!jobResponse.ok) {
+            throw new Error('Failed to load job post');
+          }
+
+          const jobPost = await jobResponse.json();
+
+          // Check profile
+          const profile = await checkProfile();
+          const existingApplication = await checkExistingApplication(jobPostId);
+
+          let html = `
+            <div class="section">
+              <h3>Job Post Information</h3>
+              <h2>${jobPost.title}</h2>
+              <div style="margin: 10px 0;">
+                <a href="apply-for-job.html" style="text-decoration:none;">← Back to job list</a>
+              </div>
+              <div class="job-info">
+                <div class="info-item">
+                  <strong>Company:</strong> ${jobPost.company?.name || 'N/A'}
+                </div>
+                <div class="info-item">
+                  <strong>Location:</strong> ${
+                    jobPost.location
+                      ? `${jobPost.location.city || ''} ${jobPost.location.province || ''} ${jobPost.location.country}`.trim()
+                      : 'Not specified'
+                  }
+                </div>
+                <div class="info-item">
+                  <strong>Category:</strong> ${jobPost.category?.name || 'N/A'}
+                </div>
+                <div class="info-item">
+                  <strong>Employment Type:</strong> ${jobPost.employmentType?.name || 'N/A'}
+                </div>
+                <div class="info-item">
+                  <strong>Experience Level:</strong> ${jobPost.experienceLevel?.name || 'N/A'}
+                </div>
+                <div class="info-item">
+                  <strong>Workplace Type:</strong> ${jobPost.workplaceType}
+                </div>
+                <div class="info-item">
+                  <strong>Salary:</strong> ${
+                    jobPost.salaryMin && jobPost.salaryMax
+                      ? `${jobPost.salaryMin} - ${jobPost.salaryMax} ${jobPost.currency || ''}`
+                      : 'Not specified'
+                  }
+                </div>
+                <div class="info-item">
+                  <strong>Status:</strong> <span style="color: ${
+                    jobPost.isActive ? '#4caf50' : '#f44336'
+                  }">${jobPost.isActive ? 'Active' : 'Inactive'}</span>
+                </div>
+                <div class="info-item">
+                  <strong>Posted:</strong> ${formatDate(jobPost.postedAt)}
+                </div>
+              </div>
+              <h4>Description</h4>
+              <p style="white-space: pre-wrap;">${jobPost.description}</p>
+              <h4>Weight Distribution</h4>
+              <p>
+                Skills: ${jobPost.skillWeight}% | 
+                Education: ${jobPost.educationWeight}% | 
+                Experience: ${jobPost.experienceWeight}%
+              </p>
+              <h4>Required Skills</h4>
+              <div>
+                ${
+                  jobPost.skillRequirements &&
+                  jobPost.skillRequirements.length > 0
+                    ? jobPost.skillRequirements
+                        .map(
+                          (sr) =>
+                            `<span class="skill-tag">${sr.skill.name}</span>`,
+                        )
+                        .join('')
+                    : '<p>No specific skills required</p>'
+                }
+              </div>
+            </div>
+          `;
+
+          // Add application section
+          if (existingApplication) {
+            html += `
+              <div class="apply-section">
+                <h3>Application Status</h3>
+                <div class="message info">
+                  <strong>You have already applied for this position.</strong><br>
+                  Status: <strong>${existingApplication.status}</strong><br>
+                  Applied on: ${formatDate(existingApplication.appliedAt)}
+                  ${
+                    existingApplication.aiAnalysisResult
+                      ? `<br><br><strong>AI Match Score:</strong> ${existingApplication.aiAnalysisResult.aiScore}/100<br>
+                         <strong>Summary:</strong> ${existingApplication.aiAnalysisResult.summary}`
+                      : ''
+                  }
+                </div>
+              </div>
+            `;
+          } else if (!jobPost.isActive) {
+            html += `
+              <div class="apply-section">
+                <h3>Application</h3>
+                <div class="message warning">
+                  This job post is no longer active. Applications are not being accepted.
+                </div>
+              </div>
+            `;
+          } else if (!profile) {
+            html += `
+              <div class="apply-section">
+                <h3>Application</h3>
+                <div class="profile-check">
+                  <strong>Profile Required</strong>
+                  <p>You need to create a profile before applying for jobs.</p>
+                  <ul>
+                    <li>Upload your resume to automatically create a profile</li>
+                    <li>Or manually update your profile with your information</li>
+                  </ul>
+                </div>
+                <button onclick="window.location.href='upload-resume.html'">
+                  Upload Resume
+                </button>
+                <button onclick="window.location.href='update-profile.html'">
+                  Update Profile
+                </button>
+              </div>
+            `;
+          } else {
+            html += `
+              <div class="apply-section">
+                <h3>Apply for This Position</h3>
+                <div class="profile-check">
+                  <strong>Quick check:</strong>
+                  <ul>
+                    <li>Experiences: ${profile.experiences?.length || 0}</li>
+                    <li>Education: ${profile.educations?.length || 0}</li>
+                    <li>Skills: ${profile.skills?.length || 0}</li>
+                  </ul>
+                  <p style="margin: 0;">
+                    When you apply, the system will run an AI analysis and store the result with your application.
+                  </p>
+                </div>
+                <button id="apply-btn" onclick="applyForJob('${jobPostId}')">
+                  Submit Application
+                </button>
+                <button type="button" onclick="window.location.href='update-profile.html'">
+                  Edit Profile
+                </button>
+              </div>
+            `;
+          }
+
+          document.getElementById('content').innerHTML = html;
+        } catch (error) {
+          document.getElementById('content').innerHTML = `
+            <div class="message error">
+              Error loading job post: ${error.message}
+            </div>
+          `;
+        }
+      }
+
+      async function applyForJob(jobPostId) {
+        const applyBtn = document.getElementById('apply-btn');
+        const originalText = applyBtn.textContent;
+        applyBtn.disabled = true;
+        applyBtn.innerHTML = originalText + '<span class="loading"></span>';
+
+        try {
+          const response = await fetch(`${API_BASE}/applications`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ jobPostId }),
+          });
+
+          const result = await response.json();
+
+          if (response.ok) {
+            showMessage(
+              `Application submitted successfully! Your match score is ${result.aiAnalysisResult?.aiScore || 'N/A'}/100.`,
+              'success',
+            );
+            setTimeout(() => {
+              window.location.reload();
+            }, 2000);
+          } else {
+            showMessage(
+              result.message || 'Failed to submit application',
+              'error',
+            );
+            applyBtn.disabled = false;
+            applyBtn.textContent = originalText;
+          }
+        } catch (error) {
+          showMessage('Error: ' + error.message, 'error');
+          applyBtn.disabled = false;
+          applyBtn.textContent = originalText;
+        }
+      }
+
+      loadJobPostDetails();
+    </script>
+  </body>
+</html>

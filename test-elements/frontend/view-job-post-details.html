@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Job Post Details</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 20px;
+      }
+      .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+      }
+      .nav {
+        margin-bottom: 20px;
+      }
+      .nav a {
+        padding: 10px 20px;
+        background: #2196f3;
+        color: white;
+        text-decoration: none;
+        display: inline-block;
+        margin-right: 10px;
+      }
+      button {
+        padding: 10px 20px;
+        background: #f44336;
+        color: white;
+        border: none;
+        cursor: pointer;
+      }
+      .section {
+        margin: 20px 0;
+        padding: 20px;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+        background: #f9f9f9;
+      }
+      .section h3 {
+        margin-top: 0;
+        color: #2196f3;
+        border-bottom: 2px solid #2196f3;
+        padding-bottom: 10px;
+      }
+      .job-info {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 15px;
+        margin: 15px 0;
+      }
+      .info-item {
+        background: white;
+        padding: 10px;
+        border-radius: 4px;
+      }
+      .skill-tag {
+        display: inline-block;
+        background: #2196f3;
+        color: white;
+        padding: 5px 10px;
+        margin: 5px;
+        border-radius: 3px;
+      }
+      .application-item {
+        background: white;
+        padding: 15px;
+        margin: 10px 0;
+        border-left: 4px solid #2196f3;
+        border-radius: 4px;
+      }
+      .application-item h4 {
+        margin-top: 0;
+        color: #2196f3;
+      }
+      .status-badge {
+        display: inline-block;
+        padding: 5px 10px;
+        border-radius: 3px;
+        font-size: 12px;
+        margin-left: 10px;
+      }
+      .status-pending {
+        background: #ff9800;
+        color: white;
+      }
+      .status-reviewed {
+        background: #2196f3;
+        color: white;
+      }
+      .status-accepted {
+        background: #4caf50;
+        color: white;
+      }
+      .status-rejected {
+        background: #f44336;
+        color: white;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <h1>Job Post Details</h1>
+      <button onclick="logout()">Logout</button>
+    </div>
+
+    <div class="nav">
+      <a href="employer-dashboard.html">Dashboard</a>
+      <a href="create-company.html">Create Company</a>
+      <a href="create-job-post.html">Create Job Post</a>
+      <a href="view-job-posts.html">My Job Posts</a>
+      <a href="browse-job-posts.html">Browse All Jobs</a>
+    </div>
+
+    <div id="content">Loading...</div>
+
+    <script>
+      const API_BASE = 'http://localhost:3000/api/v1';
+      const token = localStorage.getItem('token');
+
+      if (!token) {
+        window.location.href = 'employer-index.html';
+      }
+
+      function logout() {
+        localStorage.removeItem('token');
+        localStorage.removeItem('userEmail');
+        window.location.href = 'employer-index.html';
+      }
+
+      function formatDate(dateString) {
+        if (!dateString) return 'Not specified';
+        const date = new Date(dateString);
+        return date.toLocaleDateString('en-US', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+        });
+      }
+
+      async function loadJobPostDetails() {
+        const urlParams = new URLSearchParams(window.location.search);
+        const jobPostId = urlParams.get('id');
+
+        if (!jobPostId) {
+          document.getElementById('content').innerHTML =
+            '<p>Job post ID not provided.</p>';
+          return;
+        }
+
+        try {
+          // Load job post
+          const jobResponse = await fetch(
+            `${API_BASE}/job-posts/${jobPostId}`,
+            {
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
+            },
+          );
+
+          if (!jobResponse.ok) {
+            throw new Error('Failed to load job post');
+          }
+
+          const jobPost = await jobResponse.json();
+
+          // Load applications
+          const appsResponse = await fetch(
+            `${API_BASE}/job-posts/${jobPostId}/applications`,
+            {
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
+            },
+          );
+
+          const applications = appsResponse.ok ? await appsResponse.json() : [];
+
+          let html = `
+            <div class="section">
+              <h3>Job Post Information</h3>
+              <h2>${jobPost.title}</h2>
+              <div class="job-info">
+                <div class="info-item">
+                  <strong>Company:</strong> ${jobPost.company?.name || 'N/A'}
+                </div>
+                <div class="info-item">
+                  <strong>Location:</strong> ${
+                    jobPost.location
+                      ? `${jobPost.location.city || ''} ${jobPost.location.province || ''} ${jobPost.location.country}`.trim()
+                      : 'Not specified'
+                  }
+                </div>
+                <div class="info-item">
+                  <strong>Category:</strong> ${jobPost.category?.name || 'N/A'}
+                </div>
+                <div class="info-item">
+                  <strong>Employment Type:</strong> ${jobPost.employmentType?.name || 'N/A'}
+                </div>
+                <div class="info-item">
+                  <strong>Experience Level:</strong> ${jobPost.experienceLevel?.name || 'N/A'}
+                </div>
+                <div class="info-item">
+                  <strong>Workplace Type:</strong> ${jobPost.workplaceType}
+                </div>
+                <div class="info-item">
+                  <strong>Salary:</strong> ${
+                    jobPost.salaryMin && jobPost.salaryMax
+                      ? `${jobPost.salaryMin} - ${jobPost.salaryMax} ${jobPost.currency || ''}`
+                      : 'Not specified'
+                  }
+                </div>
+                <div class="info-item">
+                  <strong>Status:</strong> <span class="status-badge ${
+                    jobPost.isActive ? 'status-active' : 'status-inactive'
+                  }">${jobPost.isActive ? 'Active' : 'Inactive'}</span>
+                </div>
+                <div class="info-item">
+                  <strong>Posted:</strong> ${formatDate(jobPost.postedAt)}
+                </div>
+              </div>
+              <h4>Description</h4>
+              <p>${jobPost.description}</p>
+              <h4>Weight Distribution</h4>
+              <p>
+                Skills: ${jobPost.skillWeight}% | 
+                Education: ${jobPost.educationWeight}% | 
+                Experience: ${jobPost.experienceWeight}%
+              </p>
+              <h4>Required Skills</h4>
+              <div>
+                ${
+                  jobPost.skillRequirements &&
+                  jobPost.skillRequirements.length > 0
+                    ? jobPost.skillRequirements
+                        .map(
+                          (sr) =>
+                            `<span class="skill-tag">${sr.skill.name}</span>`,
+                        )
+                        .join('')
+                    : '<p>No specific skills required</p>'
+                }
+              </div>
+            </div>
+
+            <div class="section">
+              <h3>Applications (${applications.length})</h3>
+              ${
+                applications.length === 0
+                  ? '<p>No applications yet.</p>'
+                  : applications
+                      .sort(
+                        (a, b) =>
+                          b.aiAnalysisResult.aiScore -
+                          a.aiAnalysisResult.aiScore,
+                      )
+                      .map(
+                        (app) => `
+                  <div class="application-item">
+                    <h4>
+                      ${app.profile.user.firstName || ''} ${app.profile.user.lastName || ''} 
+                      (${app.profile.user.email})
+                      <span class="status-badge status-${app.status.toLowerCase()}">
+                        ${app.status}
+                      </span>
+                    </h4>
+                    <p><strong>Applied:</strong> ${formatDate(app.appliedAt)}</p>
+                    ${
+                      app.aiAnalysisResult
+                        ? `
+                      <p><strong>AI Score:</strong> ${app.aiAnalysisResult.aiScore}/100</p>
+                      <p><strong>Summary:</strong> ${app.aiAnalysisResult.summary}</p>
+                    `
+                        : ''
+                    }
+                    <p><strong>Summary:</strong> ${app.profile.summary || 'Not provided'}</p>
+                    <p><strong>Experiences:</strong> ${app.profile.experiences?.length || 0}</p>
+                    <p><strong>Education:</strong> ${app.profile.educations?.length || 0}</p>
+                    <p><strong>Skills:</strong> ${app.profile.skills?.length || 0}</p>
+                  </div>
+                `,
+                      )
+                      .join('')
+              }
+            </div>
+          `;
+
+          document.getElementById('content').innerHTML = html;
+        } catch (error) {
+          document.getElementById('content').innerHTML = `
+            <div class="error" style="padding: 15px; background: #f44336; color: white; border-radius: 4px;">
+              Error loading job post: ${error.message}
+            </div>
+          `;
+        }
+      }
+
+      loadJobPostDetails();
+    </script>
+  </body>
+</html>

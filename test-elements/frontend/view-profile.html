@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>View Profile</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 1000px;
+        margin: 0 auto;
+        padding: 20px;
+      }
+      .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+      }
+      .nav {
+        margin-bottom: 20px;
+      }
+      .nav a {
+        padding: 10px 20px;
+        background: #4caf50;
+        color: white;
+        text-decoration: none;
+        display: inline-block;
+        margin-right: 10px;
+      }
+      button {
+        padding: 10px 20px;
+        background: #f44336;
+        color: white;
+        border: none;
+        cursor: pointer;
+      }
+      .section {
+        margin: 20px 0;
+        padding: 20px;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+        background: #f9f9f9;
+      }
+      .section h3 {
+        margin-top: 0;
+        color: #333;
+        border-bottom: 2px solid #4caf50;
+        padding-bottom: 10px;
+      }
+      .item {
+        margin: 15px 0;
+        padding: 15px;
+        background: white;
+        border-left: 4px solid #4caf50;
+        border-radius: 4px;
+      }
+      .item h4 {
+        margin: 0 0 10px 0;
+        color: #4caf50;
+      }
+      .item p {
+        margin: 5px 0;
+        color: #666;
+      }
+      .skill-tag {
+        display: inline-block;
+        background: #4caf50;
+        color: white;
+        padding: 5px 10px;
+        margin: 5px;
+        border-radius: 3px;
+      }
+      .loading {
+        text-align: center;
+        padding: 40px;
+        color: #666;
+      }
+      .error {
+        background: #f44336;
+        color: white;
+        padding: 15px;
+        border-radius: 4px;
+        margin: 20px 0;
+      }
+      .toggle-searchable {
+        margin: 20px 0;
+      }
+      .toggle-searchable label {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      input[type='checkbox'] {
+        width: auto;
+        transform: scale(1.5);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <h1>My Profile</h1>
+      <button onclick="logout()">Logout</button>
+    </div>
+
+    <div class="nav">
+      <a href="dashboard.html">Dashboard</a>
+      <a href="update-profile.html">Update Profile</a>
+      <a href="upload-resume.html">Upload Resume</a>
+      <a href="view-profile.html">View Profile</a>
+    </div>
+
+    <div id="content">
+      <div class="loading">Loading profile data...</div>
+    </div>
+
+    <script>
+      const API_BASE = 'http://localhost:3000/api/v1';
+      const token = localStorage.getItem('token');
+      const userEmail = localStorage.getItem('userEmail');
+
+      if (!token) {
+        window.location.href = 'index.html';
+      }
+
+      function logout() {
+        localStorage.removeItem('token');
+        localStorage.removeItem('userEmail');
+        window.location.href = 'index.html';
+      }
+
+      function formatDate(dateString) {
+        if (!dateString) return 'Not specified';
+        const date = new Date(dateString);
+        return date.toLocaleDateString('en-US', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+        });
+      }
+
+      async function loadProfile() {
+        try {
+          // Get all profiles and find mine
+          const response = await fetch(`${API_BASE}/profiles/me`, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+
+          if (!response.ok) {
+            throw new Error('Failed to load profiles');
+          }
+
+          const myProfile = await response.json();
+
+          if (!myProfile) {
+            document.getElementById('content').innerHTML = `
+                        <div class="error">
+                            No profile found. Please upload a resume first.
+                            <br><br>
+                            <a href="upload-resume.html" style="color: white; text-decoration: underline;">Go to Upload Resume</a>
+                        </div>
+                    `;
+            return;
+          }
+
+          // Render profile
+          let html = `
+                    <div class="section">
+                        <h3>User Information</h3>
+                        <div class="item">
+                            <p><strong>Name:</strong> ${myProfile.user?.firstName || 'Not set'} ${myProfile.user?.lastName || ''}</p>
+                            <p><strong>Email:</strong> ${myProfile.user?.email || 'Not set'}</p>
+                            <p><strong>Phone:</strong> ${myProfile.user?.phone || 'Not set'}</p>
+                        </div>
+                    </div>
+
+                    <div class="section">
+                        <h3>Profile Summary</h3>
+                        <div class="item">
+                            <p>${myProfile.summary || 'No summary provided'}</p>
+                        </div>
+                    </div>
+
+                    <div class="section">
+                        <h3>Resume Information</h3>
+                        <div class="item">
+                            <p><strong>Resume Text:</strong> ${myProfile.resumeText ? myProfile.resumeText.substring(0, 500) + '...' : 'Not available'}</p>
+                            <p><strong>Resume URL:</strong> ${myProfile.resumeUrl || 'Not set'}</p>
+                        </div>
+                    </div>
+
+                    <div class="section">
+                        <h3>Searchable Status</h3>
+                        <div class="toggle-searchable">
+                            <label>
+                                <input type="checkbox" id="searchable-checkbox" ${myProfile.isSearchable ? 'checked' : ''} 
+                                       onchange="toggleSearchable('${myProfile.id}')">
+                                <span>Make my profile searchable by employers</span>
+                            </label>
+                        </div>
+                    </div>
+                `;
+
+          // Experiences
+          if (myProfile.experiences && myProfile.experiences.length > 0) {
+            html += `
+                        <div class="section">
+                            <h3>Work Experience (${myProfile.experiences.length})</h3>
+                            ${myProfile.experiences
+                              .map(
+                                (exp) => `
+                                <div class="item">
+                                    <h4>${exp.jobTitle}</h4>
+                                    <p><strong>Company:</strong> ${exp.companyName || 'Not specified'}</p>
+                                    <p><strong>Period:</strong> ${formatDate(exp.startDate)} - ${exp.endDate ? formatDate(exp.endDate) : 'Present'}</p>
+                                    ${exp.description ? `<p><strong>Description:</strong> ${exp.description}</p>` : ''}
+                                </div>
+                            `,
+                              )
+                              .join('')}
+                        </div>
+                    `;
+          } else {
+            html += `
+                        <div class="section">
+                            <h3>Work Experience</h3>
+                            <p>No work experience recorded</p>
+                        </div>
+                    `;
+          }
+
+          // Education
+          if (myProfile.educations && myProfile.educations.length > 0) {
+            html += `
+                        <div class="section">
+                            <h3>Education (${myProfile.educations.length})</h3>
+                            ${myProfile.educations
+                              .map(
+                                (edu) => `
+                                <div class="item">
+                                    <h4>${edu.university}</h4>
+                                    <p><strong>Degree:</strong> ${edu.degreeLevel?.name || 'Not specified'} - ${edu.degreeName || 'Not specified'}</p>
+                                    <p><strong>Field of Study:</strong> ${edu.fieldOfStudy || 'Not specified'}</p>
+                                    <p><strong>Graduation Year:</strong> ${edu.graduationYear || 'Not specified'}</p>
+                                </div>
+                            `,
+                              )
+                              .join('')}
+                        </div>
+                    `;
+          } else {
+            html += `
+                        <div class="section">
+                            <h3>Education</h3>
+                            <p>No education recorded</p>
+                        </div>
+                    `;
+          }
+
+          // Skills
+          if (myProfile.skills && myProfile.skills.length > 0) {
+            html += `
+                        <div class="section">
+                            <h3>Skills (${myProfile.skills.length})</h3>
+                            ${myProfile.skills
+                              .map(
+                                (skill) => `
+                                <span class="skill-tag">${skill.skill?.name || 'Unknown'}</span>
+                            `,
+                              )
+                              .join('')}
+                        </div>
+                    `;
+          } else {
+            html += `
+                        <div class="section">
+                            <h3>Skills</h3>
+                            <p>No skills recorded</p>
+                        </div>
+                    `;
+          }
+
+          document.getElementById('content').innerHTML = html;
+        } catch (error) {
+          document.getElementById('content').innerHTML = `
+                    <div class="error">
+                        Error loading profile: ${error.message}
+                    </div>
+                `;
+        }
+      }
+
+      async function toggleSearchable(profileId) {
+        const checkbox = document.getElementById('searchable-checkbox');
+        const isSearchable = checkbox.checked;
+
+        try {
+          const response = await fetch(
+            `${API_BASE}/profiles/${profileId}/is-searchable`,
+            {
+              method: 'PATCH',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({ isSearchable }),
+            },
+          );
+
+          if (!response.ok) {
+            throw new Error('Failed to update searchable status');
+          }
+
+          alert('Searchable status updated successfully!');
+        } catch (error) {
+          checkbox.checked = !isSearchable;
+          alert('Error updating searchable status: ' + error.message);
+        }
+      }
+
+      loadProfile();
+    </script>
+  </body>
+</html>

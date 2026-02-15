@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Upload Resume</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 800px;
+        margin: 50px auto;
+        padding: 20px;
+      }
+      .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+      }
+      .nav {
+        margin-bottom: 20px;
+      }
+      .nav a {
+        padding: 10px 20px;
+        background: #4caf50;
+        color: white;
+        text-decoration: none;
+        display: inline-block;
+        margin-right: 10px;
+      }
+      input[type='file'],
+      button {
+        width: 100%;
+        padding: 10px;
+        margin: 5px 0;
+        box-sizing: border-box;
+      }
+      button {
+        background: #4caf50;
+        color: white;
+        border: none;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #45a049;
+      }
+      button:disabled {
+        background: #ccc;
+        cursor: not-allowed;
+      }
+      .logout {
+        background: #f44336;
+      }
+      .message {
+        padding: 10px;
+        margin: 10px 0;
+        border-radius: 4px;
+      }
+      .error {
+        background: #f44336;
+        color: white;
+      }
+      .success {
+        background: #4caf50;
+        color: white;
+      }
+      .info {
+        background: #2196f3;
+        color: white;
+        padding: 15px;
+        border-radius: 4px;
+        margin: 20px 0;
+      }
+      .upload-area {
+        border: 2px dashed #ccc;
+        padding: 40px;
+        text-align: center;
+        margin: 20px 0;
+        border-radius: 4px;
+      }
+      .upload-area.dragover {
+        border-color: #4caf50;
+        background: #f0f8f0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <h1>Upload Resume</h1>
+      <button class="logout" onclick="logout()">Logout</button>
+    </div>
+
+    <div class="nav">
+      <a href="dashboard.html">Dashboard</a>
+      <a href="update-profile.html">Update Profile</a>
+      <a href="upload-resume.html">Upload Resume</a>
+      <a href="view-profile.html">View Profile</a>
+    </div>
+
+    <div class="info">
+      <strong>Instructions:</strong> Upload a PDF resume file. The system will
+      automatically extract your information including experiences, education,
+      and skills.
+    </div>
+
+    <div id="message"></div>
+
+    <div class="upload-area" id="upload-area">
+      <p>Drag and drop your resume PDF here, or click to select</p>
+      <input type="file" id="file-input" accept=".pdf" style="display: none" />
+      <button onclick="document.getElementById('file-input').click()">
+        Select File
+      </button>
+      <p id="file-name"></p>
+    </div>
+
+    <button id="upload-btn" onclick="uploadResume()" disabled>
+      Upload Resume
+    </button>
+
+    <div id="upload-progress" style="display: none; margin-top: 20px">
+      <p>Uploading and processing resume... This may take a moment.</p>
+    </div>
+
+    <script>
+      const API_BASE = 'http://localhost:3000/api/v1';
+      const token = localStorage.getItem('token');
+
+      if (!token) {
+        window.location.href = 'index.html';
+      }
+
+      let selectedFile = null;
+
+      function logout() {
+        localStorage.removeItem('token');
+        localStorage.removeItem('userEmail');
+        window.location.href = 'index.html';
+      }
+
+      function showMessage(message, isError = false) {
+        const element = document.getElementById('message');
+        element.innerHTML = `<div class="message ${isError ? 'error' : 'success'}">${message}</div>`;
+        setTimeout(() => (element.innerHTML = ''), 10000);
+      }
+
+      // File input handler
+      document.getElementById('file-input').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (file) {
+          if (file.type !== 'application/pdf') {
+            showMessage('Please select a PDF file', true);
+            return;
+          }
+          selectedFile = file;
+          document.getElementById('file-name').textContent =
+            `Selected: ${file.name} (${(file.size / 1024).toFixed(2)} KB)`;
+          document.getElementById('upload-btn').disabled = false;
+        }
+      });
+
+      // Drag and drop
+      const uploadArea = document.getElementById('upload-area');
+      uploadArea.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        uploadArea.classList.add('dragover');
+      });
+
+      uploadArea.addEventListener('dragleave', () => {
+        uploadArea.classList.remove('dragover');
+      });
+
+      uploadArea.addEventListener('drop', (e) => {
+        e.preventDefault();
+        uploadArea.classList.remove('dragover');
+        const file = e.dataTransfer.files[0];
+        if (file && file.type === 'application/pdf') {
+          selectedFile = file;
+          document.getElementById('file-input').files = e.dataTransfer.files;
+          document.getElementById('file-name').textContent =
+            `Selected: ${file.name} (${(file.size / 1024).toFixed(2)} KB)`;
+          document.getElementById('upload-btn').disabled = false;
+        } else {
+          showMessage('Please drop a PDF file', true);
+        }
+      });
+
+      async function uploadResume() {
+        if (!selectedFile) {
+          showMessage('Please select a file first', true);
+          return;
+        }
+
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+
+        document.getElementById('upload-btn').disabled = true;
+        document.getElementById('upload-progress').style.display = 'block';
+
+        try {
+          const response = await fetch(`${API_BASE}/profiles`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            body: formData,
+          });
+
+          const result = await response.json();
+
+          if (response.ok) {
+            showMessage(
+              'Resume uploaded and processed successfully! Redirecting to view profile...',
+              false,
+            );
+            setTimeout(() => {
+              window.location.href = 'view-profile.html';
+            }, 2000);
+          } else {
+            showMessage(result.message || 'Upload failed', true);
+            document.getElementById('upload-btn').disabled = false;
+          }
+        } catch (error) {
+          showMessage('Error: ' + error.message, true);
+          document.getElementById('upload-btn').disabled = false;
+        } finally {
+          document.getElementById('upload-progress').style.display = 'none';
+        }
+      }
+    </script>
+  </body>
+</html>

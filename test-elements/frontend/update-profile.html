@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Update Profile</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 600px;
+        margin: 50px auto;
+        padding: 20px;
+      }
+      .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+      }
+      .nav {
+        margin-bottom: 20px;
+      }
+      .nav a {
+        padding: 10px 20px;
+        background: #4caf50;
+        color: white;
+        text-decoration: none;
+        display: inline-block;
+        margin-right: 10px;
+      }
+      input,
+      textarea,
+      button {
+        width: 100%;
+        padding: 10px;
+        margin: 5px 0;
+        box-sizing: border-box;
+      }
+      button {
+        background: #4caf50;
+        color: white;
+        border: none;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #45a049;
+      }
+      .logout {
+        background: #f44336;
+      }
+      .message {
+        padding: 10px;
+        margin: 10px 0;
+        border-radius: 4px;
+      }
+      .error {
+        background: #f44336;
+        color: white;
+      }
+      .success {
+        background: #4caf50;
+        color: white;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <h1>Update User Information</h1>
+      <button class="logout" onclick="logout()">Logout</button>
+    </div>
+
+    <div class="nav">
+      <a href="dashboard.html">Dashboard</a>
+      <a href="update-profile.html">Update Profile</a>
+      <a href="upload-resume.html">Upload Resume</a>
+      <a href="view-profile.html">View Profile</a>
+    </div>
+
+    <div id="message"></div>
+
+    <form id="update-form">
+      <h2>Personal Information</h2>
+      <input type="text" id="firstName" placeholder="First Name" />
+      <input type="text" id="lastName" placeholder="Last Name" />
+      <input type="tel" id="phone" placeholder="Phone (e.g., 0812345678)" />
+      <input
+        type="url"
+        id="profilePictureUrl"
+        placeholder="Profile Picture URL"
+      />
+
+      <button type="submit">Update Information</button>
+    </form>
+
+    <script>
+      const API_BASE = 'http://localhost:3000/api/v1';
+      const token = localStorage.getItem('token');
+
+      if (!token) {
+        window.location.href = 'index.html';
+      }
+
+      function logout() {
+        localStorage.removeItem('token');
+        localStorage.removeItem('userEmail');
+        window.location.href = 'index.html';
+      }
+
+      function showMessage(message, isError = false) {
+        const element = document.getElementById('message');
+        element.innerHTML = `<div class="message ${isError ? 'error' : 'success'}">${message}</div>`;
+        setTimeout(() => (element.innerHTML = ''), 5000);
+      }
+
+      document
+        .getElementById('update-form')
+        .addEventListener('submit', async (e) => {
+          e.preventDefault();
+
+          const data = {};
+          const firstName = document.getElementById('firstName').value;
+          const lastName = document.getElementById('lastName').value;
+          const phone = document.getElementById('phone').value;
+          const profilePictureUrl =
+            document.getElementById('profilePictureUrl').value;
+
+          if (firstName) data.firstName = firstName;
+          if (lastName) data.lastName = lastName;
+          if (phone) data.phone = phone;
+          if (profilePictureUrl) data.profilePictureUrl = profilePictureUrl;
+
+          if (Object.keys(data).length === 0) {
+            showMessage('Please fill at least one field', true);
+            return;
+          }
+
+          try {
+            const response = await fetch(`${API_BASE}/users`, {
+              method: 'PATCH',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify(data),
+            });
+
+            const result = await response.json();
+
+            if (response.ok) {
+              showMessage('Profile updated successfully!', false);
+              // Clear form
+              document.getElementById('update-form').reset();
+            } else {
+              showMessage(result.message || 'Update failed', true);
+            }
+          } catch (error) {
+            showMessage('Error: ' + error.message, true);
+          }
+        });
+    </script>
+  </body>
+</html>

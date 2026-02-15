@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Employer Dashboard</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 20px;
+      }
+      .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+        padding: 10px;
+        background: #f0f0f0;
+      }
+      .nav {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 20px;
+        flex-wrap: wrap;
+      }
+      button,
+      .nav a {
+        padding: 10px 20px;
+        background: #2196f3;
+        color: white;
+        border: none;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-block;
+      }
+      button:hover,
+      .nav a:hover {
+        background: #1976d2;
+      }
+      .logout {
+        background: #f44336;
+      }
+      .logout:hover {
+        background: #da190b;
+      }
+      .section {
+        margin: 20px 0;
+        padding: 20px;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+      }
+      .message {
+        padding: 10px;
+        margin: 10px 0;
+        border-radius: 4px;
+      }
+      .error {
+        background: #f44336;
+        color: white;
+      }
+      .success {
+        background: #4caf50;
+        color: white;
+      }
+      .company-info {
+        background: #e3f2fd;
+        padding: 15px;
+        margin: 10px 0;
+        border-radius: 4px;
+      }
+      .job-post-item {
+        border: 1px solid #ddd;
+        padding: 15px;
+        margin: 10px 0;
+        border-radius: 4px;
+        background: #f9f9f9;
+      }
+      .job-post-item h3 {
+        margin-top: 0;
+      }
+      .status-badge {
+        display: inline-block;
+        padding: 5px 10px;
+        border-radius: 3px;
+        font-size: 12px;
+        margin-left: 10px;
+      }
+      .status-active {
+        background: #4caf50;
+        color: white;
+      }
+      .status-inactive {
+        background: #ccc;
+        color: #666;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <h1>Employer Dashboard</h1>
+      <div>
+        <span id="user-email"></span>
+        <button class="logout" onclick="logout()">Logout</button>
+      </div>
+    </div>
+
+    <div class="nav">
+      <a href="employer-dashboard.html">Dashboard</a>
+      <a href="create-company.html">Create Company</a>
+      <a href="create-job-post.html">Create Job Post</a>
+      <a href="view-job-posts.html">My Job Posts</a>
+      <a href="browse-job-posts.html">Browse All Jobs</a>
+    </div>
+
+    <div id="message"></div>
+
+    <div class="section">
+      <h2>Company Information</h2>
+      <div id="company-info">Loading...</div>
+    </div>
+
+    <div class="section">
+      <h2>Recent Job Posts</h2>
+      <div id="job-posts">Loading...</div>
+    </div>
+
+    <script>
+      const API_BASE = 'http://localhost:3000/api/v1';
+      const token = localStorage.getItem('token');
+      const userEmail = localStorage.getItem('userEmail');
+
+      if (!token) {
+        window.location.href = 'employer-index.html';
+      }
+
+      document.getElementById('user-email').textContent = userEmail || 'User';
+
+      function logout() {
+        localStorage.removeItem('token');
+        localStorage.removeItem('userEmail');
+        window.location.href = 'employer-index.html';
+      }
+
+      function showMessage(message, isError = false) {
+        const element = document.getElementById('message');
+        element.innerHTML = `<div class="message ${isError ? 'error' : 'success'}">${message}</div>`;
+        setTimeout(() => (element.innerHTML = ''), 5000);
+      }
+
+      // Load company info
+      async function loadCompanyInfo() {
+        try {
+          const response = await fetch(`${API_BASE}/companies/my`, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+
+          if (response.ok) {
+            const company = await response.json();
+            document.getElementById('company-info').innerHTML = `
+              <div class="company-info">
+                <h3>${company.name}</h3>
+                <p><strong>Industry:</strong> ${company.industry || 'Not set'}</p>
+                <p><strong>Website:</strong> ${company.website || 'Not set'}</p>
+                <p><strong>Description:</strong> ${company.description || 'Not set'}</p>
+                <button onclick="window.location.href='create-company.html'">Edit Company</button>
+              </div>
+            `;
+          } else if (response.status === 404) {
+            document.getElementById('company-info').innerHTML = `
+              <p>You don't have a company yet. <a href="create-company.html">Create one now</a></p>
+            `;
+          } else {
+            document.getElementById('company-info').innerHTML =
+              'Error loading company information.';
+          }
+        } catch (error) {
+          document.getElementById('company-info').innerHTML =
+            'Error: ' + error.message;
+        }
+      }
+
+      // Load job posts
+      async function loadJobPosts() {
+        try {
+          const response = await fetch(`${API_BASE}/job-posts/my-company`, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+
+          if (response.ok) {
+            const jobPosts = await response.json();
+            if (jobPosts.length === 0) {
+              document.getElementById('job-posts').innerHTML =
+                '<p>No job posts yet. <a href="create-job-post.html">Create your first job post</a></p>';
+            } else {
+              document.getElementById('job-posts').innerHTML = jobPosts
+                .slice(0, 5)
+                .map(
+                  (job) => `
+                <div class="job-post-item">
+                  <h3>
+                    ${job.title}
+                    <span class="status-badge ${
+                      job.isActive ? 'status-active' : 'status-inactive'
+                    }">
+                      ${job.isActive ? 'Active' : 'Inactive'}
+                    </span>
+                  </h3>
+                  <p><strong>Company:</strong> ${job.company?.name || 'N/A'}</p>
+                  <p><strong>Location:</strong> ${
+                    job.location
+                      ? `${job.location.city || ''} ${job.location.province || ''} ${job.location.country}`
+                      : 'Not specified'
+                  }</p>
+                  <p><strong>Applications:</strong> ${job.applications?.length || 0}</p>
+                  <button onclick="window.location.href='view-job-post-details.html?id=${job.id}'">
+                    View Details
+                  </button>
+                </div>
+              `,
+                )
+                .join('');
+            }
+          } else {
+            document.getElementById('job-posts').innerHTML =
+              'Error loading job posts.';
+          }
+        } catch (error) {
+          document.getElementById('job-posts').innerHTML =
+            'Error: ' + error.message;
+        }
+      }
+
+      loadCompanyInfo();
+      loadJobPosts();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Create/Edit Company</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 600px;
+        margin: 50px auto;
+        padding: 20px;
+      }
+      .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+      }
+      .nav {
+        margin-bottom: 20px;
+      }
+      .nav a {
+        padding: 10px 20px;
+        background: #2196f3;
+        color: white;
+        text-decoration: none;
+        display: inline-block;
+        margin-right: 10px;
+      }
+      input,
+      textarea,
+      button {
+        width: 100%;
+        padding: 10px;
+        margin: 5px 0;
+        box-sizing: border-box;
+      }
+      button {
+        background: #2196f3;
+        color: white;
+        border: none;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #1976d2;
+      }
+      .logout {
+        background: #f44336;
+      }
+      .message {
+        padding: 10px;
+        margin: 10px 0;
+        border-radius: 4px;
+      }
+      .error {
+        background: #f44336;
+        color: white;
+      }
+      .success {
+        background: #4caf50;
+        color: white;
+      }
+      textarea {
+        min-height: 100px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <h1>Create/Edit Company</h1>
+      <button class="logout" onclick="logout()">Logout</button>
+    </div>
+
+    <div class="nav">
+      <a href="employer-dashboard.html">Dashboard</a>
+      <a href="create-company.html">Create Company</a>
+      <a href="create-job-post.html">Create Job Post</a>
+      <a href="view-job-posts.html">My Job Posts</a>
+    </div>
+
+    <div id="message"></div>
+
+    <form id="company-form">
+      <h2>Company Information</h2>
+      <input type="text" id="name" placeholder="Company Name *" required />
+      <input type="text" id="industry" placeholder="Industry" />
+      <input type="url" id="website" placeholder="Website URL" />
+      <input type="url" id="logoUrl" placeholder="Logo URL" />
+      <textarea id="description" placeholder="Company Description"></textarea>
+
+      <button type="submit" id="submit-btn">Create Company</button>
+    </form>
+
+    <script>
+      const API_BASE = 'http://localhost:3000/api/v1';
+      const token = localStorage.getItem('token');
+
+      if (!token) {
+        window.location.href = 'employer-index.html';
+      }
+
+      function logout() {
+        localStorage.removeItem('token');
+        localStorage.removeItem('userEmail');
+        window.location.href = 'employer-index.html';
+      }
+
+      function showMessage(message, isError = false) {
+        const element = document.getElementById('message');
+        element.innerHTML = `<div class="message ${isError ? 'error' : 'success'}">${message}</div>`;
+        setTimeout(() => (element.innerHTML = ''), 5000);
+      }
+
+      // Load existing company
+      async function loadCompany() {
+        try {
+          const response = await fetch(`${API_BASE}/companies/my`, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+
+          if (response.ok) {
+            const company = await response.json();
+            document.getElementById('name').value = company.name || '';
+            document.getElementById('industry').value = company.industry || '';
+            document.getElementById('website').value = company.website || '';
+            document.getElementById('logoUrl').value = company.logoUrl || '';
+            document.getElementById('description').value =
+              company.description || '';
+            document.getElementById('submit-btn').textContent =
+              'Update Company';
+          }
+        } catch (error) {
+          // Company doesn't exist yet, keep form as create
+        }
+      }
+
+      document
+        .getElementById('company-form')
+        .addEventListener('submit', async (e) => {
+          e.preventDefault();
+
+          const data = {
+            name: document.getElementById('name').value,
+            industry: document.getElementById('industry').value || undefined,
+            website: document.getElementById('website').value || undefined,
+            logoUrl: document.getElementById('logoUrl').value || undefined,
+            description:
+              document.getElementById('description').value || undefined,
+          };
+
+          try {
+            // Try to update first, if fails, create
+            let response = await fetch(`${API_BASE}/companies/my`, {
+              method: 'PATCH',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify(data),
+            });
+
+            if (!response.ok && response.status === 403) {
+              // Company doesn't exist, create it
+              response = await fetch(`${API_BASE}/companies`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify(data),
+              });
+            }
+
+            const result = await response.json();
+
+            if (response.ok) {
+              showMessage('Company saved successfully!', false);
+              setTimeout(() => {
+                window.location.href = 'employer-dashboard.html';
+              }, 1500);
+            } else {
+              showMessage(result.message || 'Failed to save company', true);
+            }
+          } catch (error) {
+            showMessage('Error: ' + error.message, true);
+          }
+        });
+
+      loadCompany();
+    </script>
+  </body>
+</html>

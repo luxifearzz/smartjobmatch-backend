@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Create Job Post</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 800px;
+        margin: 50px auto;
+        padding: 20px;
+      }
+      .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+      }
+      .nav {
+        margin-bottom: 20px;
+      }
+      .nav a {
+        padding: 10px 20px;
+        background: #2196f3;
+        color: white;
+        text-decoration: none;
+        display: inline-block;
+        margin-right: 10px;
+      }
+      input,
+      textarea,
+      select,
+      button {
+        width: 100%;
+        padding: 10px;
+        margin: 5px 0;
+        box-sizing: border-box;
+      }
+      button {
+        background: #2196f3;
+        color: white;
+        border: none;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #1976d2;
+      }
+      .logout {
+        background: #f44336;
+      }
+      .message {
+        padding: 10px;
+        margin: 10px 0;
+        border-radius: 4px;
+      }
+      .error {
+        background: #f44336;
+        color: white;
+      }
+      .success {
+        background: #4caf50;
+        color: white;
+      }
+      textarea {
+        min-height: 150px;
+      }
+      .weight-section {
+        background: #f5f5f5;
+        padding: 15px;
+        margin: 15px 0;
+        border-radius: 4px;
+      }
+      .weight-inputs {
+        display: flex;
+        gap: 10px;
+      }
+      .weight-inputs input {
+        flex: 1;
+      }
+      .weight-total {
+        margin-top: 10px;
+        font-weight: bold;
+        padding: 10px;
+        border-radius: 4px;
+      }
+      .weight-valid {
+        background: #c8e6c9;
+        color: #2e7d32;
+      }
+      .weight-invalid {
+        background: #ffcdd2;
+        color: #c62828;
+      }
+      .skill-input {
+        display: flex;
+        gap: 10px;
+        margin: 5px 0;
+      }
+      .skill-input input {
+        flex: 1;
+      }
+      .skill-input button {
+        width: auto;
+        flex-shrink: 0;
+        padding: 10px 15px;
+      }
+      .skill-tag {
+        display: inline-block;
+        background: #2196f3;
+        color: white;
+        padding: 5px 10px;
+        margin: 5px;
+        border-radius: 3px;
+      }
+      .skill-tag button {
+        background: transparent;
+        border: none;
+        color: white;
+        cursor: pointer;
+        margin-left: 5px;
+        padding: 0;
+        width: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <h1>Create Job Post</h1>
+      <button class="logout" onclick="logout()">Logout</button>
+    </div>
+
+    <div class="nav">
+      <a href="employer-dashboard.html">Dashboard</a>
+      <a href="create-company.html">Create Company</a>
+      <a href="create-job-post.html">Create Job Post</a>
+      <a href="view-job-posts.html">My Job Posts</a>
+    </div>
+
+    <div id="message"></div>
+
+    <form id="job-post-form">
+      <h2>Job Information</h2>
+      <input type="text" id="title" placeholder="Job Title *" required />
+      <textarea
+        id="description"
+        placeholder="Job Description *"
+        required
+      ></textarea>
+
+      <h3>Work Details</h3>
+      <select id="workplaceType" required>
+        <option value="">Select Workplace Type *</option>
+        <option value="ON_SITE">On Site</option>
+        <option value="HYBRID">Hybrid</option>
+        <option value="REMOTE">Remote</option>
+      </select>
+
+      <h3>Location</h3>
+      <input type="text" id="location-city" placeholder="City" />
+      <input type="text" id="location-province" placeholder="Province" />
+      <input
+        type="text"
+        id="location-country"
+        placeholder="Country *"
+        required
+      />
+
+      <h3>Job Category & Type</h3>
+      <input
+        type="text"
+        id="category"
+        placeholder="Category (e.g., Software Development)"
+      />
+      <input
+        type="text"
+        id="employmentType"
+        placeholder="Employment Type (e.g., Full-time)"
+      />
+      <input
+        type="text"
+        id="experienceLevel"
+        placeholder="Experience Level (e.g., Senior)"
+      />
+
+      <h3>Salary</h3>
+      <input type="number" id="salaryMin" placeholder="Minimum Salary" />
+      <input type="number" id="salaryMax" placeholder="Maximum Salary" />
+      <input
+        type="text"
+        id="currency"
+        placeholder="Currency (e.g., THB)"
+        value="THB"
+      />
+
+      <h3>Weight Distribution (Must total 100%)</h3>
+      <div class="weight-section">
+        <div class="weight-inputs">
+          <div>
+            <label>Skills Weight (%)</label>
+            <input
+              type="number"
+              id="skillWeight"
+              min="0"
+              max="100"
+              value="34"
+              oninput="updateWeightTotal()"
+            />
+          </div>
+          <div>
+            <label>Education Weight (%)</label>
+            <input
+              type="number"
+              id="educationWeight"
+              min="0"
+              max="100"
+              value="33"
+              oninput="updateWeightTotal()"
+            />
+          </div>
+          <div>
+            <label>Experience Weight (%)</label>
+            <input
+              type="number"
+              id="experienceWeight"
+              min="0"
+              max="100"
+              value="33"
+              oninput="updateWeightTotal()"
+            />
+          </div>
+        </div>
+        <div id="weight-total" class="weight-total">Total: 100%</div>
+      </div>
+
+      <h3>Required Skills</h3>
+      <div id="skills-container"></div>
+      <button type="button" onclick="addSkillInput()">Add Skill</button>
+
+      <h3>Status</h3>
+      <label>
+        <input type="checkbox" id="isActive" checked />
+        Active (Accepting Applications)
+      </label>
+
+      <button type="submit" id="submit-btn">Create Job Post</button>
+    </form>
+
+    <script>
+      const API_BASE = 'http://localhost:3000/api/v1';
+      const token = localStorage.getItem('token');
+      let skills = [];
+
+      if (!token) {
+        window.location.href = 'employer-index.html';
+      }
+
+      function logout() {
+        localStorage.removeItem('token');
+        localStorage.removeItem('userEmail');
+        window.location.href = 'employer-index.html';
+      }
+
+      function showMessage(message, isError = false) {
+        const element = document.getElementById('message');
+        element.innerHTML = `<div class="message ${isError ? 'error' : 'success'}">${message}</div>`;
+        setTimeout(() => (element.innerHTML = ''), 5000);
+      }
+
+      function updateWeightTotal() {
+        const skillWeight =
+          parseInt(document.getElementById('skillWeight').value) || 0;
+        const educationWeight =
+          parseInt(document.getElementById('educationWeight').value) || 0;
+        const experienceWeight =
+          parseInt(document.getElementById('experienceWeight').value) || 0;
+        const total = skillWeight + educationWeight + experienceWeight;
+        const totalElement = document.getElementById('weight-total');
+        totalElement.textContent = `Total: ${total}%`;
+        if (total === 100) {
+          totalElement.className = 'weight-total weight-valid';
+        } else {
+          totalElement.className = 'weight-total weight-invalid';
+        }
+      }
+
+      function addSkillInput() {
+        const container = document.getElementById('skills-container');
+        const skillInput = document.createElement('div');
+        skillInput.className = 'skill-input';
+        skillInput.innerHTML = `
+          <input type="text" placeholder="Skill name" />
+          <button type="button" onclick="removeSkill(this)">Remove</button>
+        `;
+        container.appendChild(skillInput);
+      }
+
+      function removeSkill(button) {
+        button.parentElement.remove();
+      }
+
+      // Check if editing
+      const urlParams = new URLSearchParams(window.location.search);
+      const editId = urlParams.get('id');
+
+      if (editId) {
+        document.querySelector('h1').textContent = 'Edit Job Post';
+        document.getElementById('submit-btn').textContent = 'Update Job Post';
+        loadJobPost(editId);
+      }
+
+      async function loadJobPost(id) {
+        try {
+          const response = await fetch(`${API_BASE}/job-posts/${id}`, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+
+          if (response.ok) {
+            const jobPost = await response.json();
+            document.getElementById('title').value = jobPost.title || '';
+            document.getElementById('description').value =
+              jobPost.description || '';
+            document.getElementById('workplaceType').value =
+              jobPost.workplaceType || '';
+            document.getElementById('location-city').value =
+              jobPost.location?.city || '';
+            document.getElementById('location-province').value =
+              jobPost.location?.province || '';
+            document.getElementById('location-country').value =
+              jobPost.location?.country || '';
+            document.getElementById('category').value =
+              jobPost.category?.name || '';
+            document.getElementById('employmentType').value =
+              jobPost.employmentType?.name || '';
+            document.getElementById('experienceLevel').value =
+              jobPost.experienceLevel?.name || '';
+            document.getElementById('salaryMin').value =
+              jobPost.salaryMin || '';
+            document.getElementById('salaryMax').value =
+              jobPost.salaryMax || '';
+            document.getElementById('currency').value =
+              jobPost.currency || 'THB';
+            document.getElementById('skillWeight').value =
+              jobPost.skillWeight || 34;
+            document.getElementById('educationWeight').value =
+              jobPost.educationWeight || 33;
+            document.getElementById('experienceWeight').value =
+              jobPost.experienceWeight || 33;
+            document.getElementById('isActive').checked =
+              jobPost.isActive !== false;
+
+            updateWeightTotal();
+
+            // Load skills
+            if (jobPost.skillRequirements) {
+              jobPost.skillRequirements.forEach((sr) => {
+                addSkillInput();
+                const inputs = document.querySelectorAll(
+                  '#skills-container .skill-input input',
+                );
+                inputs[inputs.length - 1].value = sr.skill.name;
+              });
+            }
+          }
+        } catch (error) {
+          showMessage('Error loading job post: ' + error.message, true);
+        }
+      }
+
+      document
+        .getElementById('job-post-form')
+        .addEventListener('submit', async (e) => {
+          e.preventDefault();
+
+          const skillWeight =
+            parseInt(document.getElementById('skillWeight').value) || 0;
+          const educationWeight =
+            parseInt(document.getElementById('educationWeight').value) || 0;
+          const experienceWeight =
+            parseInt(document.getElementById('experienceWeight').value) || 0;
+
+          if (skillWeight + educationWeight + experienceWeight !== 100) {
+            showMessage('Weights must add up to 100%', true);
+            return;
+          }
+
+          const skillInputs = document.querySelectorAll(
+            '#skills-container input',
+          );
+          const skills = Array.from(skillInputs)
+            .map((input) => input.value.trim())
+            .filter((skill) => skill.length > 0);
+
+          const data = {
+            title: document.getElementById('title').value,
+            description: document.getElementById('description').value,
+            workplaceType: document.getElementById('workplaceType').value,
+            location: {
+              city: document.getElementById('location-city').value || undefined,
+              province:
+                document.getElementById('location-province').value || undefined,
+              country: document.getElementById('location-country').value,
+            },
+            category: document.getElementById('category').value || undefined,
+            employmentType:
+              document.getElementById('employmentType').value || undefined,
+            experienceLevel:
+              document.getElementById('experienceLevel').value || undefined,
+            salaryMin: document.getElementById('salaryMin').value
+              ? parseFloat(document.getElementById('salaryMin').value)
+              : undefined,
+            salaryMax: document.getElementById('salaryMax').value
+              ? parseFloat(document.getElementById('salaryMax').value)
+              : undefined,
+            currency: document.getElementById('currency').value || undefined,
+            skillWeight,
+            educationWeight,
+            experienceWeight,
+            skills: skills.length > 0 ? skills : undefined,
+            isActive: document.getElementById('isActive').checked,
+          };
+
+          try {
+            const url = editId
+              ? `${API_BASE}/job-posts/${editId}`
+              : `${API_BASE}/job-posts`;
+            const method = editId ? 'PATCH' : 'POST';
+
+            const response = await fetch(url, {
+              method,
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify(data),
+            });
+
+            const result = await response.json();
+
+            if (response.ok) {
+              showMessage(
+                editId
+                  ? 'Job post updated successfully!'
+                  : 'Job post created successfully!',
+                false,
+              );
+              setTimeout(() => {
+                window.location.href = 'view-job-posts.html';
+              }, 1500);
+            } else {
+              showMessage(result.message || 'Failed to save job post', true);
+            }
+          } catch (error) {
+            showMessage('Error: ' + error.message, true);
+          }
+        });
+
+      // Initialize with one skill input
+      addSkillInput();
+    </script>
+  </body>
+</html>

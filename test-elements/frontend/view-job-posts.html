@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>My Job Posts</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 20px;
+      }
+      .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+      }
+      .nav {
+        margin-bottom: 20px;
+      }
+      .nav a {
+        padding: 10px 20px;
+        background: #2196f3;
+        color: white;
+        text-decoration: none;
+        display: inline-block;
+        margin-right: 10px;
+      }
+      button {
+        padding: 10px 20px;
+        background: #f44336;
+        color: white;
+        border: none;
+        cursor: pointer;
+      }
+      .job-post-item {
+        border: 1px solid #ddd;
+        padding: 20px;
+        margin: 15px 0;
+        border-radius: 4px;
+        background: #f9f9f9;
+      }
+      .job-post-item h3 {
+        margin-top: 0;
+        color: #2196f3;
+      }
+      .job-post-meta {
+        display: flex;
+        gap: 20px;
+        flex-wrap: wrap;
+        margin: 10px 0;
+      }
+      .meta-item {
+        background: #e3f2fd;
+        padding: 5px 10px;
+        border-radius: 3px;
+      }
+      .status-badge {
+        display: inline-block;
+        padding: 5px 10px;
+        border-radius: 3px;
+        font-size: 12px;
+        margin-left: 10px;
+      }
+      .status-active {
+        background: #4caf50;
+        color: white;
+      }
+      .status-inactive {
+        background: #ccc;
+        color: #666;
+      }
+      .actions {
+        margin-top: 15px;
+        display: flex;
+        gap: 10px;
+      }
+      .actions button {
+        padding: 8px 15px;
+        font-size: 14px;
+      }
+      .btn-edit {
+        background: #2196f3;
+      }
+      .btn-view {
+        background: #4caf50;
+      }
+      .btn-delete {
+        background: #f44336;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <h1>My Job Posts</h1>
+      <button onclick="logout()">Logout</button>
+    </div>
+
+    <div class="nav">
+      <a href="employer-dashboard.html">Dashboard</a>
+      <a href="create-company.html">Create Company</a>
+      <a href="create-job-post.html">Create Job Post</a>
+      <a href="view-job-posts.html">My Job Posts</a>
+      <a href="browse-job-posts.html">Browse All Jobs</a>
+    </div>
+
+    <div id="message"></div>
+    <div id="job-posts">Loading...</div>
+
+    <script>
+      const API_BASE = 'http://localhost:3000/api/v1';
+      const token = localStorage.getItem('token');
+
+      if (!token) {
+        window.location.href = 'employer-index.html';
+      }
+
+      function logout() {
+        localStorage.removeItem('token');
+        localStorage.removeItem('userEmail');
+        window.location.href = 'employer-index.html';
+      }
+
+      function showMessage(message, isError = false) {
+        const element = document.getElementById('message');
+        element.innerHTML = `<div class="message ${isError ? 'error' : 'success'}" style="padding: 10px; margin: 10px 0; border-radius: 4px; background: ${isError ? '#f44336' : '#4caf50'}; color: white;">${message}</div>`;
+        setTimeout(() => (element.innerHTML = ''), 5000);
+      }
+
+      async function loadJobPosts() {
+        try {
+          const response = await fetch(`${API_BASE}/job-posts/my-company`, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+
+          if (response.ok) {
+            const jobPosts = await response.json();
+            if (jobPosts.length === 0) {
+              document.getElementById('job-posts').innerHTML =
+                '<p>No job posts yet. <a href="create-job-post.html">Create your first job post</a></p>';
+            } else {
+              document.getElementById('job-posts').innerHTML = jobPosts
+                .map(
+                  (job) => `
+                <div class="job-post-item">
+                  <h3>
+                    ${job.title}
+                    <span class="status-badge ${
+                      job.isActive ? 'status-active' : 'status-inactive'
+                    }">
+                      ${job.isActive ? 'Active' : 'Inactive'}
+                    </span>
+                  </h3>
+                  <p>${job.description.substring(0, 200)}...</p>
+                  <div class="job-post-meta">
+                    <span class="meta-item"><strong>Company:</strong> ${job.company?.name || 'N/A'}</span>
+                    <span class="meta-item"><strong>Location:</strong> ${
+                      job.location
+                        ? `${job.location.city || ''} ${job.location.province || ''} ${job.location.country}`.trim()
+                        : 'Not specified'
+                    }</span>
+                    <span class="meta-item"><strong>Category:</strong> ${job.category?.name || 'N/A'}</span>
+                    <span class="meta-item"><strong>Type:</strong> ${job.employmentType?.name || 'N/A'}</span>
+                    <span class="meta-item"><strong>Level:</strong> ${job.experienceLevel?.name || 'N/A'}</span>
+                    <span class="meta-item"><strong>Applications:</strong> ${job.applications?.length || 0}</span>
+                    <span class="meta-item"><strong>Skills:</strong> ${job.skillRequirements?.length || 0}</span>
+                  </div>
+                  <div class="actions">
+                    <button class="btn-view" onclick="window.location.href='view-job-post-details.html?id=${job.id}'">
+                      View Details & Applications
+                    </button>
+                    <button class="btn-edit" onclick="window.location.href='create-job-post.html?id=${job.id}'">
+                      Edit
+                    </button>
+                    <button class="btn-delete" onclick="deleteJobPost('${job.id}')">
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              `,
+                )
+                .join('');
+            }
+          } else {
+            document.getElementById('job-posts').innerHTML =
+              'Error loading job posts.';
+          }
+        } catch (error) {
+          document.getElementById('job-posts').innerHTML =
+            'Error: ' + error.message;
+        }
+      }
+
+      async function deleteJobPost(id) {
+        if (!confirm('Are you sure you want to delete this job post?')) {
+          return;
+        }
+
+        try {
+          const response = await fetch(`${API_BASE}/job-posts/${id}`, {
+            method: 'DELETE',
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+
+          if (response.ok) {
+            showMessage('Job post deleted successfully!', false);
+            loadJobPosts();
+          } else {
+            const result = await response.json();
+            showMessage(result.message || 'Failed to delete job post', true);
+          }
+        } catch (error) {
+          showMessage('Error: ' + error.message, true);
+        }
+      }
+
+      loadJobPosts();
+    </script>
+  </body>
+</html>
