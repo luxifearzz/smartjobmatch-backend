@@ -2,9 +2,11 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { ValidationPipe } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import { join } from 'path';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
   const config = new DocumentBuilder()
     .setTitle('SmartJobMatch')
@@ -22,6 +24,11 @@ async function bootstrap() {
 
   app.useGlobalPipes(new ValidationPipe());
   app.enableShutdownHooks();
+
+  // 2. ตั้งค่าให้โฟลเดอร์ 'uploads' ทำหน้าที่เป็น Static Directory
+  app.useStaticAssets(join(__dirname, '..', 'uploads'), {
+    prefix: '/uploads/', // กำหนด prefix เพื่อให้ URL ดูเป็นระเบียบ
+  });
 
   app.enableCors({
     origin: '*', // or ['http://localhost:5173', ...] if you host a real frontend

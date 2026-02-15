@@ -1,10 +1,12 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
+  FileTypeValidator,
   Get,
+  MaxFileSizeValidator,
   Param,
+  ParseFilePipe,
   Patch,
   Post,
   Req,
@@ -14,14 +16,17 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { UserRole } from '@prisma/client';
+import * as fs from 'fs'; // เพิ่มการ import fs สำหรับอ่านไฟล์
+import { diskStorage } from 'multer';
+import { extname } from 'path';
 import { AiService } from 'src/ai/ai.service';
+import { ResumeDto } from 'src/ai/dto/resume.dto';
 import { Roles } from 'src/auth/decorators/roles.decorator';
 import { UserJwtDto } from 'src/auth/dto/user-jwt.dto';
 import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
 import { RolesGuard } from 'src/auth/guards/roles.guard';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ProfilesService } from './profiles.service';
-import { ResumeDto } from 'src/ai/dto/resume.dto';
 
 @Controller('profiles')
 export class ProfilesController {
@@ -33,18 +38,42 @@ export class ProfilesController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.APPLICANT)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', {
+      // 1. ตั้งค่าให้บันทึกไฟล์ลง Local Static Assets
+      storage: diskStorage({
+        destination: './uploads',
+        filename: (req, file, cb) => {
+          const uniqueSuffix =
+            Date.now() + '-' + Math.round(Math.random() * 1e9);
+          cb(null, `${uniqueSuffix}${extname(file.originalname)}`);
+        },
+      }),
+    }),
+  )
   async uploadResume(
     @Req() req: Request & { user: UserJwtDto },
-    @UploadedFile() file: any,
+    @UploadedFile(
+      // 2. ใช้ ParseFilePipe ตรวจสอบชนิดไฟล์และขนาด (เช่น ไม่เกิน 5MB)
+      new ParseFilePipe({
+        validators: [
+          new MaxFileSizeValidator({ maxSize: 5 * 1024 * 1024 }),
+          new FileTypeValidator({
+            fileType: 'application/pdf',
+            skipMagicNumbersValidation: true,
+          }),
+        ],
+        fileIsRequired: true, // ทดแทน if (!file) ได้เลย จะ throw 400 ให้อัตโนมัติ
+      }),
+    )
+    file: Express.Multer.File,
   ): Promise<any> {
-    if (!file) {
-      throw new BadRequestException('No file uploaded');
-    }
+    // 3. อ่านไฟล์จาก Disk เพื่อแปลงเป็น Buffer ส่งให้ AI Service
+    // หมายเหตุ: เมื่อใช้ diskStorage ตัว file.buffer จะเป็น undefined เราจึงต้องอ่านจาก file.path แทน
+    const fileBuffer = fs.readFileSync(file.path);
 
-    // Extract text from the uploaded file (treats all files as PDF)
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-member-access
-    const extractedText = await this.aiService.extractTextFromFile(file.buffer);
+    // 4. สกัดข้อความด้วย AI
+    const extractedText = await this.aiService.extractTextFromFile(fileBuffer);
 
     // Extract structured information from the text
     const jsonFromAi: ResumeDto = await this.aiService.extractResumeInfo({
@@ -53,7 +82,7 @@ export class ProfilesController {
 
     return this.profilesService.create(
       req.user.sub,
-      '',
+      file.filename,
       extractedText,
       jsonFromAi,
     );
@@ -75,14 +104,25 @@ export class ProfilesController {
   setIsSearchable(
     @Req() req: Request & { user: UserJwtDto },
     @Param('id') id: string,
-    @Body() isSearchable: boolean,
+    @Body() isSearchable: { isSearchable: boolean },
   ) {
-    return this.profilesService.setIsSearchable(req.user.sub, id, isSearchable);
+    return this.profilesService.setIsSearchable(
+      req.user.sub,
+      id,
+      isSearchable.isSearchable,
+    );
   }
 
   @Get()
   findAll() {
     return this.profilesService.findAll();
+  }
+
+  @Get('/me')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.APPLICANT)
+  findMy(@Req() req: Request & { user: UserJwtDto }) {
+    return this.profilesService.findMy(req.user.sub);
   }
 
   @Get(':id')

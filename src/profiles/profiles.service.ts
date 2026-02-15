@@ -129,7 +129,7 @@ export class ProfilesService {
               // Find or create degree level by name
               const degreeLevelName: string =
                 typeof edu.degreeLevel === 'string' && edu.degreeLevel
-                  ? (edu.degreeLevel as string)
+                  ? edu.degreeLevel
                   : 'Unknown';
               const degreeLevel = await tx.degreeLevel.upsert({
                 where: { name: degreeLevelName },
@@ -194,11 +194,13 @@ export class ProfilesService {
     isSearchable: boolean,
   ) {
     try {
-      return await this.prisma.profile.update({
+      console.log(isSearchable);
+      const profile = await this.prisma.profile.update({
         where: { id: profileId, userId },
         data: { isSearchable },
         include: this.profileInclude,
       });
+      return profile;
     } catch (_) {
       throw new NotFoundException("Profile for this 'userId' not found.");
     }
@@ -208,6 +210,19 @@ export class ProfilesService {
     return this.prisma.profile.findMany({
       include: this.profileInclude,
     });
+  }
+
+  async findMy(userId: string): Promise<any> {
+    const profile = await this.prisma.profile.findFirst({
+      where: { userId },
+      include: this.profileInclude,
+    });
+
+    if (!profile) {
+      throw new NotFoundException('Profile not found.');
+    }
+
+    return profile;
   }
 
   async findOne(profileId: string) {
