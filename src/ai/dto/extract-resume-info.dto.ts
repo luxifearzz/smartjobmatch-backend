@@ -9,7 +9,7 @@ export class ExtractResumeInfoDto {
     example:
       "John Doe is a software engineer with 5 years of experience in the industry. He has a Bachelor's degree in Computer Science from the University of California, Los Angeles.",
   })
-  rawText: string;
+  rawText!: string;
 }
 
 export default ExtractResumeInfoDto;

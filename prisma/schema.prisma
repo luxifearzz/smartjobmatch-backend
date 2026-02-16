@@ -5,6 +5,12 @@ generator client {
   provider = "prisma-client-js"
 }
 
+generator nestjsClass {
+  provider = "prisma-class-generator"
+  output   = "../src/_gen/prisma-class"
+  dryRun   = false
+}
+
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
@@ -102,11 +108,12 @@ model Profile {
   user   User   @relation(fields: [userId], references: [id])
   userId String @unique
 
-  experiences       Experience[]
-  educations        Education[]
-  skills            ProfileSkill[]
-  applications      Application[]
-  aiAnalysisResults AiAnalysisResult[]
+  experiences          Experience[]
+  educations           Education[]
+  skills               ProfileSkill[]
+  applications         Application[]
+  aiAnalysisResults    AiAnalysisResult[]
+  interestedCategories Category[]
 }
 
 // =============================================
@@ -193,12 +200,13 @@ model JobPost {
 
 // ตารางเก็บข้อมูลสถานที่
 model Location {
-  id       String  @id @default(uuid())
+  id       String    @id @default(uuid())
   city     String?
   province String?
   country  String
-
   jobPosts JobPost[]
+
+  @@unique([city, province, country])
 }
 
 // ตารางเก็บหมวดหมู่งาน (e.g., IT, Marketing)
@@ -206,7 +214,11 @@ model Category {
   id   String @id @default(uuid())
   name String @unique
 
+  // ✅ เพิ่ม field นี้เพื่อเก็บคำค้นหา (เช่น ['dev', 'programmer'] สำหรับหมวด IT)
+  keywords String[] @default([])
+
   jobPosts JobPost[]
+  profiles Profile[]
 }
 
 // ตารางเก็บประเภทการจ้างงาน (e.g., Full-time, Part-time)

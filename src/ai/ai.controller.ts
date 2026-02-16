@@ -1,6 +1,6 @@
 import { Body, Controller, Post } from '@nestjs/common';
 import { AiService } from './ai.service';
-import AnalyzeJobMatchingDto from './dto/analyze-job-matching.dto';
+import { AnalyzeJobMatchingDto } from './dto/analyze-job-matching.dto';
 import ExtractResumeInfoDto from './dto/extract-resume-info.dto';
 
 @Controller('ai')

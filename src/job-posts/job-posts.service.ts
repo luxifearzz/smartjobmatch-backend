@@ -8,6 +8,21 @@ import {
 import { CreateJobPostDto } from './dto/create-job-post.dto';
 import { UpdateJobPostDto } from './dto/update-job-post.dto';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { Prisma } from '@prisma/client';
+
+type SkillInput = {
+  skillIds?: string[];
+  skills?: string[];
+};
+
+type NameUpsertDelegate = {
+  upsert(args: {
+    where: { name: string };
+    create: { name: string };
+    // eslint-disable-next-line @typescript-eslint/no-empty-object-type
+    update: {};
+  }): Promise<{ id: string }>;
+};
 
 @Injectable()
 export class JobPostsService {
@@ -62,11 +77,91 @@ export class JobPostsService {
     }
   }
 
-  /**
-   * สร้างประกาศงานใหม่ (เฉพาะ Employer ที่อยู่ในบริษัท)
-   */
+  private async resolveLocation(
+    tx: Prisma.TransactionClient,
+    options: {
+      locationId?: string | null;
+      location?: {
+        city?: string;
+        province?: string;
+        country: string;
+      };
+      currentId?: string | null;
+    },
+  ): Promise<string | undefined> {
+    const { locationId, location, currentId } = options;
+
+    if (locationId) return locationId;
+    if (!location) return currentId ?? undefined;
+
+    const existing = await tx.location.findFirst({
+      where: {
+        city: location.city ?? null,
+        province: location.province ?? null,
+        country: location.country,
+      },
+    });
+
+    if (existing) return existing.id;
+
+    const created = await tx.location.create({
+      data: {
+        city: location.city,
+        province: location.province,
+        country: location.country,
+      },
+    });
+
+    return created.id;
+  }
+  private async resolveLookupByName<T extends NameUpsertDelegate>(
+    delegate: T,
+    options: {
+      id?: string | null;
+      name?: string | null;
+      currentId?: string | null;
+    },
+  ): Promise<string | undefined> {
+    const { id, name, currentId } = options;
+
+    if (id) return id;
+    if (!name) return currentId ?? undefined;
+
+    const record = await delegate.upsert({
+      where: { name },
+      create: { name },
+      update: {},
+    });
+
+    return record.id;
+  }
+  private async resolveSkills(
+    tx: Prisma.TransactionClient,
+    input: SkillInput,
+  ): Promise<string[]> {
+    if (input.skillIds?.length) {
+      return input.skillIds;
+    }
+
+    if (!input.skills?.length) {
+      return [];
+    }
+
+    const skills = await Promise.all(
+      input.skills.map((skillName) =>
+        tx.skill.upsert({
+          where: { name: skillName },
+          create: { name: skillName },
+          update: {},
+        }),
+      ),
+    );
+
+    return skills.map((s) => s.id);
+  }
+
   async create(userId: string, createJobPostDto: CreateJobPostDto) {
-    // 1. ตรวจสอบว่าผู้ใช้อยู่ในบริษัทหรือไม่
+    // 1️⃣ Validate user
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
     });
@@ -81,109 +176,52 @@ export class JobPostsService {
       );
     }
 
-    // 2. Validate weights (must add up to 100%)
+    // 2️⃣ Validate weights
     const skillWeight = createJobPostDto.skillWeight ?? 34;
     const educationWeight = createJobPostDto.educationWeight ?? 33;
     const experienceWeight = createJobPostDto.experienceWeight ?? 33;
     this.validateWeights(skillWeight, educationWeight, experienceWeight);
 
-    // 3. สร้าง JobPost พร้อมกับ lookup data และ skillRequirements
+    // 3️⃣ Transaction
     return this.prisma.$transaction(async (tx) => {
-      // Handle location (create if not exists)
-      let locationId = createJobPostDto.locationId;
-      if (!locationId && createJobPostDto.location) {
-        // Build where clause for location search
-        const locationWhere: {
-          city?: string | null;
-          province?: string | null;
-          country: string;
-        } = {
-          country: createJobPostDto.location.country,
-        };
+      /**
+       * ==========================================
+       * 🔥 PARALLEL LOOKUP RESOLUTION
+       * ==========================================
+       */
 
-        if (createJobPostDto.location.city) {
-          locationWhere.city = createJobPostDto.location.city;
-        } else {
-          locationWhere.city = null;
-        }
+      const [
+        locationId,
+        employmentTypeId,
+        experienceLevelId,
+        categoryId,
+        skillIdsToUse,
+      ] = await Promise.all([
+        this.resolveLocation(tx, {
+          locationId: createJobPostDto.locationId,
+          location: createJobPostDto.location,
+        }),
+        this.resolveLookupByName(tx.employmentType, {
+          id: createJobPostDto.employmentTypeId,
+          name: createJobPostDto.employmentType,
+        }),
+        this.resolveLookupByName(tx.experienceLevel, {
+          id: createJobPostDto.experienceLevelId,
+          name: createJobPostDto.experienceLevel,
+        }),
+        this.resolveLookupByName(tx.category, {
+          id: createJobPostDto.categoryId,
+          name: createJobPostDto.category,
+        }),
+        this.resolveSkills(tx, createJobPostDto),
+      ]);
 
-        if (createJobPostDto.location.province) {
-          locationWhere.province = createJobPostDto.location.province;
-        } else {
-          locationWhere.province = null;
-        }
+      /**
+       * ==========================================
+       * 🏗 CREATE JOB POST
+       * ==========================================
+       */
 
-        // Check if location exists
-        const existingLocation = await tx.location.findFirst({
-          where: locationWhere,
-        });
-
-        if (existingLocation) {
-          locationId = existingLocation.id;
-        } else {
-          const location = await tx.location.create({
-            data: {
-              city: createJobPostDto.location.city,
-              province: createJobPostDto.location.province,
-              country: createJobPostDto.location.country,
-            },
-          });
-          locationId = location.id;
-        }
-      }
-
-      // Handle employment type (create if not exists)
-      let employmentTypeId = createJobPostDto.employmentTypeId;
-      if (!employmentTypeId && createJobPostDto.employmentType) {
-        const employmentType = await tx.employmentType.upsert({
-          where: { name: createJobPostDto.employmentType },
-          create: { name: createJobPostDto.employmentType },
-          update: {},
-        });
-        employmentTypeId = employmentType.id;
-      }
-
-      // Handle experience level (create if not exists)
-      let experienceLevelId = createJobPostDto.experienceLevelId;
-      if (!experienceLevelId && createJobPostDto.experienceLevel) {
-        const experienceLevel = await tx.experienceLevel.upsert({
-          where: { name: createJobPostDto.experienceLevel },
-          create: { name: createJobPostDto.experienceLevel },
-          update: {},
-        });
-        experienceLevelId = experienceLevel.id;
-      }
-
-      // Handle category (create if not exists)
-      let categoryId = createJobPostDto.categoryId;
-      if (!categoryId && createJobPostDto.category) {
-        const category = await tx.category.upsert({
-          where: { name: createJobPostDto.category },
-          create: { name: createJobPostDto.category },
-          update: {},
-        });
-        categoryId = category.id;
-      }
-
-      // Handle skills (create if not exists)
-      const skillIdsToUse: string[] = [];
-      if (createJobPostDto.skillIds && createJobPostDto.skillIds.length > 0) {
-        skillIdsToUse.push(...createJobPostDto.skillIds);
-      } else if (
-        createJobPostDto.skills &&
-        createJobPostDto.skills.length > 0
-      ) {
-        for (const skillName of createJobPostDto.skills) {
-          const skill = await tx.skill.upsert({
-            where: { name: skillName },
-            create: { name: skillName },
-            update: {},
-          });
-          skillIdsToUse.push(skill.id);
-        }
-      }
-
-      // Create job post
       const jobPost = await tx.jobPost.create({
         data: {
           title: createJobPostDto.title,
@@ -204,17 +242,28 @@ export class JobPostsService {
         },
       });
 
-      // Add skill requirements
+      /**
+       * ==========================================
+       * 🔗 CREATE SKILL REQUIREMENTS
+       * ==========================================
+       */
+
       if (skillIdsToUse.length > 0) {
         await tx.jobRequirement.createMany({
           data: skillIdsToUse.map((skillId) => ({
             jobPostId: jobPost.id,
             skillId,
           })),
+          skipDuplicates: true, // กัน edge case
         });
       }
 
-      // Return job post with all relations
+      /**
+       * ==========================================
+       * 📦 RETURN WITH RELATIONS
+       * ==========================================
+       */
+
       return tx.jobPost.findUnique({
         where: { id: jobPost.id },
         include: this.jobPostInclude,
@@ -222,9 +271,27 @@ export class JobPostsService {
     });
   }
 
-  findAll() {
+  findAll(userId?: string) {
     return this.prisma.jobPost.findMany({
-      include: this.jobPostInclude,
+      where: { isActive: true },
+      include: {
+        company: {
+          select: {
+            id: true,
+            name: true,
+            logoUrl: true,
+          },
+        },
+        location: true,
+        employmentType: true,
+        experienceLevel: true,
+        category: true,
+        skillRequirements: {
+          include: {
+            skill: true,
+          },
+        },
+      },
     });
   }
 
@@ -380,21 +447,22 @@ export class JobPostsService {
     });
   }
 
-  async update(userId: string, id: string, updateJobPostDto: UpdateJobPostDto) {
-    // Check if user belongs to the company that owns this job post
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-    });
+  async update(userId: string, id: string, dto: UpdateJobPostDto) {
+    /**
+     * ==========================================
+     * 🔥 PARALLEL FETCH (ก่อนเข้า transaction)
+     * ==========================================
+     */
+    const [user, jobPost] = await Promise.all([
+      this.prisma.user.findUnique({ where: { id: userId } }),
+      this.prisma.jobPost.findUnique({ where: { id } }),
+    ]);
 
     if (!user || !user.companyId) {
       throw new ForbiddenException(
         'You must be part of a company to update job posts.',
       );
     }
-
-    const jobPost = await this.prisma.jobPost.findUnique({
-      where: { id },
-    });
 
     if (!jobPost) {
       throw new NotFoundException('Job post not found.');
@@ -406,125 +474,64 @@ export class JobPostsService {
       );
     }
 
-    // Validate weights if provided
-    const skillWeight = updateJobPostDto.skillWeight ?? jobPost.skillWeight;
-    const educationWeight =
-      updateJobPostDto.educationWeight ?? jobPost.educationWeight;
-    const experienceWeight =
-      updateJobPostDto.experienceWeight ?? jobPost.experienceWeight;
+    /**
+     * ==========================================
+     * 🎯 Validate Weights
+     * ==========================================
+     */
+
+    const skillWeight = dto.skillWeight ?? jobPost.skillWeight;
+    const educationWeight = dto.educationWeight ?? jobPost.educationWeight;
+    const experienceWeight = dto.experienceWeight ?? jobPost.experienceWeight;
 
     if (
-      updateJobPostDto.skillWeight !== undefined ||
-      updateJobPostDto.educationWeight !== undefined ||
-      updateJobPostDto.experienceWeight !== undefined
+      dto.skillWeight !== undefined ||
+      dto.educationWeight !== undefined ||
+      dto.experienceWeight !== undefined
     ) {
       this.validateWeights(skillWeight, educationWeight, experienceWeight);
     }
 
+    /**
+     * ==========================================
+     * 🔒 TRANSACTION
+     * ==========================================
+     */
+
     return this.prisma.$transaction(async (tx) => {
-      // Handle location update
-      let locationId = updateJobPostDto.locationId ?? jobPost.locationId;
-      if (!locationId && updateJobPostDto.location) {
-        // Build where clause for location search
-        const locationWhere: {
-          city?: string | null;
-          province?: string | null;
-          country: string;
-        } = {
-          country: updateJobPostDto.location.country,
-        };
+      const [locationId, employmentTypeId, experienceLevelId, categoryId] =
+        await Promise.all([
+          this.resolveLocation(tx, {
+            locationId: dto.locationId,
+            location: dto.location,
+            currentId: jobPost.locationId,
+          }),
+          this.resolveLookupByName(tx.employmentType, {
+            id: dto.employmentTypeId,
+            name: dto.employmentType,
+            currentId: jobPost.employmentTypeId,
+          }),
+          this.resolveLookupByName(tx.experienceLevel, {
+            id: dto.experienceLevelId,
+            name: dto.experienceLevel,
+            currentId: jobPost.experienceLevelId,
+          }),
+          this.resolveLookupByName(tx.category, {
+            id: dto.categoryId,
+            name: dto.category,
+            currentId: jobPost.categoryId,
+          }),
+        ]);
 
-        if (updateJobPostDto.location.city) {
-          locationWhere.city = updateJobPostDto.location.city;
-        } else {
-          locationWhere.city = null;
-        }
-
-        if (updateJobPostDto.location.province) {
-          locationWhere.province = updateJobPostDto.location.province;
-        } else {
-          locationWhere.province = null;
-        }
-
-        // Check if location exists
-        const existingLocation = await tx.location.findFirst({
-          where: locationWhere,
-        });
-
-        if (existingLocation) {
-          locationId = existingLocation.id;
-        } else {
-          const location = await tx.location.create({
-            data: {
-              city: updateJobPostDto.location.city,
-              province: updateJobPostDto.location.province,
-              country: updateJobPostDto.location.country,
-            },
-          });
-          locationId = location.id;
-        }
-      }
-
-      // Handle other lookup fields
-      let employmentTypeId =
-        updateJobPostDto.employmentTypeId ?? jobPost.employmentTypeId;
-      if (!employmentTypeId && updateJobPostDto.employmentType) {
-        const employmentType = await tx.employmentType.upsert({
-          where: { name: updateJobPostDto.employmentType },
-          create: { name: updateJobPostDto.employmentType },
-          update: {},
-        });
-        employmentTypeId = employmentType.id;
-      }
-
-      let experienceLevelId =
-        updateJobPostDto.experienceLevelId ?? jobPost.experienceLevelId;
-      if (!experienceLevelId && updateJobPostDto.experienceLevel) {
-        const experienceLevel = await tx.experienceLevel.upsert({
-          where: { name: updateJobPostDto.experienceLevel },
-          create: { name: updateJobPostDto.experienceLevel },
-          update: {},
-        });
-        experienceLevelId = experienceLevel.id;
-      }
-
-      let categoryId = updateJobPostDto.categoryId ?? jobPost.categoryId;
-      if (!categoryId && updateJobPostDto.category) {
-        const category = await tx.category.upsert({
-          where: { name: updateJobPostDto.category },
-          create: { name: updateJobPostDto.category },
-          update: {},
-        });
-        categoryId = category.id;
-      }
-
-      // Handle skills update
-      if (
-        updateJobPostDto.skills ||
-        (updateJobPostDto.skillIds && updateJobPostDto.skillIds.length > 0)
-      ) {
-        // Delete old skill requirements
+      /**
+       * 🔥 Skill Handling (ถ้ามีการอัปเดต)
+       */
+      if (dto.skills !== undefined || dto.skillIds !== undefined) {
         await tx.jobRequirement.deleteMany({
           where: { jobPostId: id },
         });
 
-        // Add new skill requirements
-        const skillIdsToUse: string[] = [];
-        if (updateJobPostDto.skillIds && updateJobPostDto.skillIds.length > 0) {
-          skillIdsToUse.push(...updateJobPostDto.skillIds);
-        } else if (
-          updateJobPostDto.skills &&
-          updateJobPostDto.skills.length > 0
-        ) {
-          for (const skillName of updateJobPostDto.skills) {
-            const skill = await tx.skill.upsert({
-              where: { name: skillName },
-              create: { name: skillName },
-              update: {},
-            });
-            skillIdsToUse.push(skill.id);
-          }
-        }
+        const skillIdsToUse = await this.resolveSkills(tx, dto);
 
         if (skillIdsToUse.length > 0) {
           await tx.jobRequirement.createMany({
@@ -532,21 +539,24 @@ export class JobPostsService {
               jobPostId: id,
               skillId,
             })),
+            skipDuplicates: true,
           });
         }
       }
 
-      // Update job post
-      const updatedJobPost = await tx.jobPost.update({
+      /**
+       * 🔥 Update JobPost
+       */
+      return tx.jobPost.update({
         where: { id },
         data: {
-          title: updateJobPostDto.title,
-          description: updateJobPostDto.description,
-          workplaceType: updateJobPostDto.workplaceType,
-          salaryMin: updateJobPostDto.salaryMin,
-          salaryMax: updateJobPostDto.salaryMax,
-          currency: updateJobPostDto.currency,
-          isActive: updateJobPostDto.isActive,
+          title: dto.title,
+          description: dto.description,
+          workplaceType: dto.workplaceType,
+          salaryMin: dto.salaryMin,
+          salaryMax: dto.salaryMax,
+          currency: dto.currency,
+          isActive: dto.isActive,
           locationId,
           employmentTypeId,
           experienceLevelId,
@@ -557,26 +567,21 @@ export class JobPostsService {
         },
         include: this.jobPostInclude,
       });
-
-      return updatedJobPost;
     });
   }
 
   async remove(userId: string, id: string) {
     // Check if user belongs to the company that owns this job post
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-    });
+    const [user, jobPost] = await Promise.all([
+      this.prisma.user.findUnique({ where: { id: userId } }),
+      this.prisma.jobPost.findUnique({ where: { id } }),
+    ]);
 
     if (!user || !user.companyId) {
       throw new ForbiddenException(
         'You must be part of a company to delete job posts.',
       );
     }
-
-    const jobPost = await this.prisma.jobPost.findUnique({
-      where: { id },
-    });
 
     if (!jobPost) {
       throw new NotFoundException('Job post not found.');

@@ -8,7 +8,7 @@ export class CreateCompanyDto {
   })
   @IsNotEmpty({ message: 'ชื่อบริษัทห้ามว่าง' })
   @IsString()
-  name: string;
+  name!: string;
 
   @ApiPropertyOptional({
     description: 'รายละเอียดเกี่ยวกับบริษัท',

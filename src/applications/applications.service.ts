@@ -62,46 +62,40 @@ export class ApplicationsService {
     // IMPORTANT: Do NOT run the AI call inside an interactive transaction.
     // Prisma interactive transactions default to 5s timeout, while AI can take longer.
 
-    // 1) Load profile and job post (normal queries)
-    const profile = (await this.prisma.profile.findUnique({
-      where: { userId },
-      include: {
-        experiences: true,
-        educations: {
-          include: {
-            degreeLevel: true,
+    const [profile, jobPost] = await Promise.all([
+      this.prisma.profile.findUnique({
+        where: { userId },
+        include: {
+          experiences: true,
+          educations: {
+            include: { degreeLevel: true },
           },
-        },
-        skills: {
-          include: {
-            skill: true,
+          skills: {
+            include: { skill: true },
           },
+          user: true,
         },
-        user: true,
-      },
-    })) as ProfileWithRelations | null;
+      }),
+      this.prisma.jobPost.findUnique({
+        where: { id: jobPostId },
+        include: {
+          skillRequirements: {
+            include: { skill: true },
+          },
+          company: true,
+          location: true,
+          category: true,
+          employmentType: true,
+          experienceLevel: true,
+        },
+      }),
+    ]);
 
     if (!profile) {
       throw new NotFoundException(
         'Profile not found. Please create a profile first.',
       );
     }
-
-    const jobPost = (await this.prisma.jobPost.findUnique({
-      where: { id: jobPostId },
-      include: {
-        skillRequirements: {
-          include: {
-            skill: true,
-          },
-        },
-        company: true,
-        location: true,
-        category: true,
-        employmentType: true,
-        experienceLevel: true,
-      },
-    })) as JobPostWithRelations | null;
 
     if (!jobPost) {
       throw new NotFoundException('Job post not found.');
@@ -133,6 +127,8 @@ export class ApplicationsService {
     const jobDescription = this.buildJobDescription(jobPost);
 
     const aiAnalysis = await this.aiService.analyzeJobMatching({
+      profileId: profile.id,
+      jobId: jobPost.id,
       applicantSummary,
       jobDescription,
       skillWeight: jobPost.skillWeight,

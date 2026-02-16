@@ -1,13 +1,14 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { ResumeDto } from 'src/ai/dto/resume.dto';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
-import { ResumeDto } from 'src/ai/dto/resume.dto';
 
 @Injectable()
 export class ProfilesService {
   constructor(private readonly prisma: PrismaService) {}
 
   private readonly profileInclude = {
+    interestedCategories: true,
     user: {
       omit: {
         password: true,
@@ -50,6 +51,7 @@ export class ProfilesService {
       educations,
       skills,
       phone,
+      interestedCategories,
     } = resumeDto;
 
     const parseDate = (value?: string | Date | null) => {
@@ -59,27 +61,40 @@ export class ProfilesService {
     };
 
     return this.prisma.$transaction(async (tx) => {
-      // Update user info
-      await tx.user.update({
-        where: { id: userId },
-        data: { firstName, lastName, phone },
-      });
-
-      // Upsert profile (create or update, preserving existing profile ID and related records)
-      const profile = await tx.profile.upsert({
-        where: { userId },
-        create: {
-          resumeUrl,
-          resumeText,
-          summary,
-          userId,
-        },
-        update: {
-          resumeUrl,
-          resumeText,
-          summary,
-        },
-      });
+      const [_, profile] = await Promise.all([
+        tx.user.update({
+          where: { id: userId },
+          data: { firstName, lastName, phone },
+        }),
+        tx.profile.upsert({
+          where: { userId },
+          create: {
+            resumeUrl,
+            resumeText,
+            summary,
+            userId,
+            interestedCategories: interestedCategories?.length
+              ? {
+                  connect: interestedCategories.map((name) => ({
+                    name,
+                  })),
+                }
+              : undefined,
+          },
+          update: {
+            resumeUrl,
+            resumeText,
+            summary,
+            interestedCategories: {
+              set: interestedCategories?.length
+                ? interestedCategories.map((name) => ({
+                    name,
+                  }))
+                : [],
+            },
+          },
+        }),
+      ]);
 
       // Delete old related records before creating new ones
       const deleteOperations: Promise<unknown>[] = [

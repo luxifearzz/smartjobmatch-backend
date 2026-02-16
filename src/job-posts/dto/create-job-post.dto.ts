@@ -18,7 +18,7 @@ export class CreateJobPostDto {
   })
   @IsNotEmpty({ message: 'ชื่อตำแหน่งงานห้ามว่าง' })
   @IsString()
-  title: string;
+  title!: string;
 
   @ApiProperty({
     description: 'รายละเอียดงาน',
@@ -26,7 +26,7 @@ export class CreateJobPostDto {
   })
   @IsNotEmpty({ message: 'รายละเอียดงานห้ามว่าง' })
   @IsString()
-  description: string;
+  description!: string;
 
   @ApiProperty({
     description: 'รูปแบบการทำงาน',
@@ -35,7 +35,7 @@ export class CreateJobPostDto {
   })
   @IsNotEmpty({ message: 'รูปแบบการทำงานห้ามว่าง' })
   @IsEnum(WorkplaceType)
-  workplaceType: WorkplaceType;
+  workplaceType!: WorkplaceType;
 
   @ApiPropertyOptional({
     description: 'เงินเดือนขั้นต่ำ',
@@ -140,7 +140,8 @@ export class CreateJobPostDto {
   category?: string;
 
   @ApiPropertyOptional({
-    description: 'Weight สำหรับทักษะ (เปอร์เซ็นต์, รวมกับ educationWeight และ experienceWeight ต้องเท่ากับ 100)',
+    description:
+      'Weight สำหรับทักษะ (เปอร์เซ็นต์, รวมกับ educationWeight และ experienceWeight ต้องเท่ากับ 100)',
     example: 40,
     default: 34,
   })
@@ -150,7 +151,8 @@ export class CreateJobPostDto {
   skillWeight?: number;
 
   @ApiPropertyOptional({
-    description: 'Weight สำหรับการศึกษา (เปอร์เซ็นต์, รวมกับ skillWeight และ experienceWeight ต้องเท่ากับ 100)',
+    description:
+      'Weight สำหรับการศึกษา (เปอร์เซ็นต์, รวมกับ skillWeight และ experienceWeight ต้องเท่ากับ 100)',
     example: 30,
     default: 33,
   })
@@ -160,7 +162,8 @@ export class CreateJobPostDto {
   educationWeight?: number;
 
   @ApiPropertyOptional({
-    description: 'Weight สำหรับประสบการณ์ (เปอร์เซ็นต์, รวมกับ skillWeight และ educationWeight ต้องเท่ากับ 100)',
+    description:
+      'Weight สำหรับประสบการณ์ (เปอร์เซ็นต์, รวมกับ skillWeight และ educationWeight ต้องเท่ากับ 100)',
     example: 30,
     default: 33,
   })

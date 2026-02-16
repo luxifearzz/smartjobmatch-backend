@@ -59,8 +59,9 @@ export class JobPostsController {
   }
 
   @Get()
-  findAll() {
-    return this.jobPostsService.findAll();
+  @UseGuards(OptionalJwtAuthGuard)
+  findAll(@Req() req: Request & { user?: UserJwtDto }) {
+    return this.jobPostsService.findAll(req.user?.sub);
   }
 
   @Get('my-company')

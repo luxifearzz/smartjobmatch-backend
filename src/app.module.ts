@@ -11,6 +11,8 @@ import { AiModule } from './ai/ai.module';
 import { ProfilesModule } from './profiles/profiles.module';
 import { ApplicationsModule } from './applications/applications.module';
 import { LoggerMiddleware } from './middlewares/logger.middleware';
+import { JobRecommendationsModule } from './job-recommendations/job-recommendations.module';
+import { CategoriesModule } from './categories/categories.module';
 
 @Module({
   imports: [
@@ -26,6 +28,8 @@ import { LoggerMiddleware } from './middlewares/logger.middleware';
     AiModule,
     ProfilesModule,
     ApplicationsModule,
+    JobRecommendationsModule,
+    CategoriesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

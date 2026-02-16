@@ -114,6 +114,8 @@ export class ProfilesController {
   }
 
   @Get()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
   findAll() {
     return this.profilesService.findAll();
   }

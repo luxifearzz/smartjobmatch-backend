@@ -10,6 +10,8 @@ import { CreateCompanyDto } from './dto/create-company.dto';
 import { UpdateCompanyDto } from './dto/update-company.dto';
 import { AddUserToCompanyDto } from './dto/add-user-to-company.dto';
 import { UsersService } from 'src/users/users.service';
+import { CompanyDto } from './dto/company.dto';
+import { UserDto } from 'src/users/dto/user.dto';
 
 @Injectable()
 export class CompaniesService {
@@ -21,7 +23,10 @@ export class CompaniesService {
   /**
    * สร้างบริษัทใหม่ และผูกกับ User ที่สร้าง
    */
-  async create(userId: string, createCompanyDto: CreateCompanyDto) {
+  async create(
+    userId: string,
+    createCompanyDto: CreateCompanyDto,
+  ): Promise<CompanyDto> {
     const user = await this.userService.getUserDetailsById(userId);
 
     if (user == null) {
@@ -117,7 +122,7 @@ export class CompaniesService {
   async addUserToCompany(
     userId: string,
     addUserToCompanyDto: AddUserToCompanyDto,
-  ) {
+  ): Promise<UserDto> {
     // 1. ตรวจสอบว่าผู้ใช้ปัจจุบันอยู่ในบริษัทหรือไม่
     const currentUser = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -154,14 +159,6 @@ export class CompaniesService {
     return this.prisma.user.update({
       where: { id: targetUser.id },
       data: { companyId: currentUser.companyId },
-      select: {
-        id: true,
-        email: true,
-        firstName: true,
-        lastName: true,
-        companyId: true,
-        role: true,
-      },
     });
   }
 
@@ -169,7 +166,7 @@ export class CompaniesService {
    * ลบบริษัท (สำหรับ Admin เท่านั้น)
    */
   async remove(id: string) {
-    // (หมายเหตุ: คุณอาจต้องเพิ่ม Logic การจัดการ User และ JobPost ที่ผูกอยู่ก่อนลบ)
+    // (หมายเหตุ: อาจต้องเพิ่ม Logic การจัดการ User และ JobPost ที่ผูกอยู่ก่อนลบ)
     try {
       return await this.prisma.company.delete({
         where: { id },
