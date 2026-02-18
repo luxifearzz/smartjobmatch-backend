@@ -35,8 +35,8 @@ type ProfileWithRelations = Prisma.ProfileGetPayload<{
 }>;
 
 @Injectable()
-export class JobRecommendationService {
-  private readonly logger = new Logger(JobRecommendationService.name);
+export class JobRecommendationsService {
+  private readonly logger = new Logger(JobRecommendationsService.name);
 
   constructor(
     private prisma: PrismaService,
