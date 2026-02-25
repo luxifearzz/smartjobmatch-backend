@@ -120,7 +120,7 @@
     <div id="job-posts">Loading...</div>
 
     <script>
-      const API_BASE = 'http://localhost:3000/api/v1';
+      const API_BASE = 'http://localhost:3300/api/v1';
       const token = localStorage.getItem('token');
 
       if (!token) {
@@ -145,7 +145,9 @@
             let jobPosts = await response.json();
 
             // Apply filters
-            const searchTitle = document.getElementById('search-title').value.toLowerCase();
+            const searchTitle = document
+              .getElementById('search-title')
+              .value.toLowerCase();
             const filterActive = document.getElementById('filter-active').value;
 
             if (searchTitle) {
@@ -209,11 +211,13 @@
       loadJobPosts();
 
       // Allow Enter key to filter
-      document.getElementById('search-title').addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') {
-          loadJobPosts();
-        }
-      });
+      document
+        .getElementById('search-title')
+        .addEventListener('keypress', (e) => {
+          if (e.key === 'Enter') {
+            loadJobPosts();
+          }
+        });
     </script>
   </body>
 </html>
