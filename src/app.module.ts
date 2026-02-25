@@ -15,6 +15,7 @@ import { JobRecommendationsModule } from './job-recommendations/job-recommendati
 import { CategoriesModule } from './categories/categories.module';
 import { AiAnalysisResultsModule } from './ai-analysis-results/ai-analysis-results.module';
 import { CandidateRecommendationsModule } from './candidate-recommendations/candidate-recommendations.module';
+import { SnapshotsModule } from './snapshots/snapshots.module';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { CandidateRecommendationsModule } from './candidate-recommendations/cand
     CategoriesModule,
     AiAnalysisResultsModule,
     CandidateRecommendationsModule,
+    SnapshotsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

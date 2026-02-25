@@ -301,13 +301,14 @@ model Application {
 
 // ตารางเก็บผลการวิเคราะห์เชิงลึกด้วย AI (Gemini)
 model AiAnalysisResult {
-  id           String   @id @default(uuid())
-  aiScore      Int
-  strengths    Json     @db.JsonB
-  weaknesses   Json     @db.JsonB
-  summary      String   @db.Text
-  modelVersion String
-  createdAt    DateTime @default(now())
+  id              String   @id @default(uuid())
+  aiScore         Int
+  strengths       Json     @db.JsonB
+  weaknesses      Json     @db.JsonB
+  reasonForPoints Json     @db.JsonB
+  summary         String   @db.Text
+  modelVersion    String
+  createdAt       DateTime @default(now())
 
   resumeTextUsed String? @db.Text // (แก้ไขจาก JsonB เป็น Text)
   resumeUrlUsed  String?

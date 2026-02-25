@@ -57,10 +57,7 @@ export class AiService implements OnModuleInit {
   /**
    * Core function for sending prompts and receiving JSON responses
    */
-  private async askAI(
-    prompt: string,
-    responseSchema: SchemaProperty,
-  ): Promise<any> {
+  async askAi(prompt: string, responseSchema: SchemaProperty): Promise<any> {
     try {
       const response: GenerateContentResponse =
         await this.client.models.generateContent({
@@ -238,7 +235,7 @@ export class AiService implements OnModuleInit {
       ],
     };
 
-    return (await this.askAI(prompt, responseSchema)) as ResumeDto;
+    return (await this.askAi(prompt, responseSchema)) as ResumeDto;
   }
 
   private async findAnalysisResultExist(
@@ -279,6 +276,7 @@ export class AiService implements OnModuleInit {
         aiScore: existedAnalysisResult.aiScore,
         strengths: [],
         weaknesses: [],
+        reasonForPoints: [],
         summary: existedAnalysisResult.summary,
       };
 
@@ -303,6 +301,7 @@ export class AiService implements OnModuleInit {
       - aiScore (0-100) // already respecting the given weights
       - strengths (array of strengths)
       - weaknesses (array of areas for improvement)
+      - reasonForPoints (array of reasons for each points given or deducted)
       - summary (analysis summary)
     `;
 
@@ -328,15 +327,40 @@ export class AiService implements OnModuleInit {
             type: 'string',
           },
         },
+        reasonForPoints: {
+          type: 'array',
+          description:
+            'List of reasons for each points given or deducted. must sum up to aiScore',
+          items: {
+            type: 'object',
+            description: 'Reason for points',
+            properties: {
+              pointValue: {
+                type: 'number',
+                description: 'Points given or deducted.',
+              },
+              reason: {
+                type: 'string',
+                description: 'Reason for points given or deducted.',
+              },
+            },
+          },
+        },
         summary: {
           type: 'string',
           description: 'Analysis summary',
         },
       },
-      required: ['aiScore', 'strengths', 'weaknesses', 'summary'],
+      required: [
+        'aiScore',
+        'strengths',
+        'reasonForPoints',
+        'weaknesses',
+        'summary',
+      ],
     };
 
-    const result = (await this.askAI(
+    const result = (await this.askAi(
       prompt,
       responseSchema,
     )) as AnalyzeResultDto;
@@ -344,7 +368,7 @@ export class AiService implements OnModuleInit {
     result.jobId = analyzeJobMatchingDto.jobId; // Attach jobId for later reference
     result.profileId = analyzeJobMatchingDto.profileId; // Attach profileId for later reference
 
-    const [edu, exp, skill] = await Promise.all([
+    const [edus, exps, skills] = await Promise.all([
       this.prisma.education.findMany({
         where: { profileId: analyzeJobMatchingDto.profileId },
         include: {
@@ -366,7 +390,7 @@ export class AiService implements OnModuleInit {
       }),
     ]);
 
-    const eduSnapshotted = edu.map((edu) => ({
+    const eduSnapshotted = edus.map((edu) => ({
       university: edu.university,
       fieldOfStudy: edu.fieldOfStudy,
       graduationYear: edu.graduationYear,
@@ -374,7 +398,7 @@ export class AiService implements OnModuleInit {
       degreeLevel: edu.degreeLevel.name,
     }));
 
-    const expSnapshotted = exp.map((exp) => ({
+    const expSnapshotted = exps.map((exp) => ({
       jobTitle: exp.jobTitle,
       companyName: exp.companyName,
       description: exp.description,
@@ -382,12 +406,13 @@ export class AiService implements OnModuleInit {
       endDate: exp.endDate,
     }));
 
-    const skillsSnapshotted = skill.map((skill) => skill.skill.name);
+    const skillsSnapshotted = skills.map((skill) => skill.skill.name);
 
     const aiAnalysisResultData: CreateAiAnalysisResultDto = {
       aiScore: result.aiScore,
       strengths: result.strengths,
       weaknesses: result.weaknesses,
+      reasonForPoints: result.reasonForPoints,
       summary: result.summary,
       modelVersion: this.model,
       resumeTextUsed: analyzeJobMatchingDto.applicantSummary,
@@ -440,6 +465,7 @@ export class AiService implements OnModuleInit {
     - aiScore (0-100) // already respecting the given weights
     - strengths (array of strengths)
     - weaknesses (array of areas for improvement)
+    - reasonForPoints (array of reasons for each points given or deducted)
     - summary (analysis summary)
     The response should be an array of objects, one for each job position.
     `;
@@ -474,16 +500,40 @@ export class AiService implements OnModuleInit {
               type: 'string',
             },
           },
+          reasonForPoints: {
+            type: 'array',
+            description: 'List of reasons for points',
+            items: {
+              type: 'object',
+              properties: {
+                pointValue: {
+                  type: 'number',
+                  description: 'Point value',
+                },
+                reason: {
+                  type: 'string',
+                  description: 'Reason for the point value',
+                },
+              },
+            },
+          },
           summary: {
             type: 'string',
             description: 'Analysis summary',
           },
         },
-        required: ['jobId', 'aiScore', 'strengths', 'weaknesses', 'summary'],
+        required: [
+          'jobId',
+          'aiScore',
+          'reasonForPoints',
+          'strengths',
+          'weaknesses',
+          'summary',
+        ],
       },
     };
 
-    const result = (await this.askAI(
+    const result = (await this.askAi(
       prompt,
       responseSchema,
     )) as AnalyzeResultDto[];
@@ -535,6 +585,7 @@ export class AiService implements OnModuleInit {
         aiScore: item.aiScore,
         strengths: item.strengths,
         weaknesses: item.weaknesses,
+        reasonForPoints: item.reasonForPoints,
         summary: item.summary,
         modelVersion: this.model,
         resumeTextUsed: profile,
@@ -560,6 +611,10 @@ export class AiService implements OnModuleInit {
         ? // eslint-disable-next-line @typescript-eslint/no-base-to-string
           item.weaknesses.map((s) => String(s))
         : [],
+      reasonForPoints: item.reasonForPoints as {
+        pointValue: number;
+        reason: string;
+      }[],
       summary: item.summary,
     }));
 

@@ -4,6 +4,7 @@ export class AnalyzeResultDto {
   aiScore!: number;
   strengths!: string[];
   weaknesses!: string[];
+  reasonForPoints!: { pointValue: number; reason: string }[];
   summary!: string;
   job?: { id: string; title: string; company: { name: string } };
   aiAnalysisResultId?: string;
