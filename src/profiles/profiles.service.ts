@@ -33,6 +33,16 @@ export class ProfilesService {
     });
   }
 
+  async getThisUserProfile(userId: string) {
+    try {
+      return this.prisma.profile.findUnique({
+        where: { userId },
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
   /**
    * Create or update a profile for an applicant user.
    * Uses `userId` as the unique key (1 user = 1 profile).

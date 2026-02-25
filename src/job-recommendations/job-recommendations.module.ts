@@ -8,5 +8,6 @@ import { PrismaModule } from 'src/prisma/prisma.module';
   imports: [AiModule, PrismaModule],
   controllers: [JobRecommendationsController],
   providers: [JobRecommendationsService],
+  exports: [JobRecommendationsService],
 })
 export class JobRecommendationsModule {}

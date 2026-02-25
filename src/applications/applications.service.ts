@@ -136,27 +136,6 @@ export class ApplicationsService {
       experienceWeight: jobPost.experienceWeight,
     });
 
-    // 4) Snapshots (stored as JsonB)
-    const snapshottedEducation = profile.educations.map((edu) => ({
-      university: edu.university,
-      fieldOfStudy: edu.fieldOfStudy,
-      graduationYear: edu.graduationYear,
-      degreeName: edu.degreeName,
-      degreeLevel: edu.degreeLevel.name,
-    }));
-
-    const snapshottedExperience = profile.experiences.map((exp) => ({
-      jobTitle: exp.jobTitle,
-      companyName: exp.companyName,
-      description: exp.description,
-      startDate: exp.startDate,
-      endDate: exp.endDate,
-    }));
-
-    const snapshottedSkills = profile.skills.map((ps) => ({
-      skillName: ps.skill.name,
-    }));
-
     // 5) Atomic DB write (short) — nested create to keep it consistent
     try {
       return await this.prisma.application.create({
@@ -165,21 +144,7 @@ export class ApplicationsService {
           profile: { connect: { id: profile.id } },
           jobPost: { connect: { id: jobPost.id } },
           aiAnalysisResult: {
-            create: {
-              aiScore: aiAnalysis.aiScore,
-              strengths: aiAnalysis.strengths,
-              weaknesses: aiAnalysis.weaknesses,
-              summary: aiAnalysis.summary,
-              modelVersion: this.aiService.getModel(),
-              resumeTextUsed: profile.resumeText,
-              resumeUrlUsed: profile.resumeUrl,
-              snapshottedEducation,
-              snapshottedExperience,
-              snapshottedSkills,
-              profileId: profile.id,
-              jobPostId: jobPost.id,
-              triggeredByUserId: userId,
-            },
+            connect: { id: aiAnalysis.aiAnalysisResultId },
           },
         },
         include: {

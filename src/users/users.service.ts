@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UserDto } from './dto/user.dto';
+import { BookmarkedAppliedCountDto } from './dto/bookmarked-applied-count.dto';
 
 @Injectable()
 export class UsersService {
@@ -19,6 +20,9 @@ export class UsersService {
   async getUserDetailsById(userId: string): Promise<UserDto | null> {
     const user = this.prisma.user.findUnique({
       where: { id: userId },
+      omit: {
+        password: true,
+      },
     });
 
     return user;
@@ -51,5 +55,29 @@ export class UsersService {
     } catch (_) {
       throw new NotFoundException('User not found.');
     }
+  }
+
+  async getBookmarkedAndAppliedCount(
+    userId?: string,
+  ): Promise<BookmarkedAppliedCountDto> {
+    if (!userId) return { bookmarkedCount: 0, appliedCount: 0 };
+
+    const [bookmarkedJobCount, profile] = await Promise.all([
+      this.prisma.bookmarkedJob.count({
+        where: { userId },
+      }),
+      this.prisma.profile.findUnique({ where: { userId } }),
+    ]);
+
+    if (!profile) return { bookmarkedCount: 0, appliedCount: 0 };
+
+    const appliedJobCount = await this.prisma.application.count({
+      where: { profileId: profile.id },
+    });
+
+    return {
+      bookmarkedCount: bookmarkedJobCount,
+      appliedCount: appliedJobCount,
+    };
   }
 }

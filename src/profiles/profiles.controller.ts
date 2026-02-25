@@ -25,14 +25,18 @@ import { Roles } from 'src/auth/decorators/roles.decorator';
 import { UserJwtDto } from 'src/auth/dto/user-jwt.dto';
 import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
 import { RolesGuard } from 'src/auth/guards/roles.guard';
+import { JobRecommendationsService } from 'src/job-recommendations/job-recommendations.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ProfilesService } from './profiles.service';
+import { ApiBearerAuth } from '@nestjs/swagger';
 
 @Controller('profiles')
+@ApiBearerAuth()
 export class ProfilesController {
   constructor(
     private readonly profilesService: ProfilesService,
     private readonly aiService: AiService,
+    private readonly jobRecommendationsService: JobRecommendationsService,
   ) {}
 
   @Post()
@@ -80,12 +84,16 @@ export class ProfilesController {
       rawText: extractedText,
     });
 
-    return this.profilesService.create(
+    const profile = await this.profilesService.create(
       req.user.sub,
       file.filename,
       extractedText,
       jsonFromAi,
     );
+
+    await this.jobRecommendationsService.recommendJobsFullSystem(req.user.sub);
+
+    return profile;
   }
 
   // @Post()

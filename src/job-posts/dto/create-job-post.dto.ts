@@ -11,6 +11,49 @@ import {
 } from 'class-validator';
 import { WorkplaceType } from '@prisma/client';
 
+import { Type } from 'class-transformer';
+import { ValidateNested } from 'class-validator';
+
+class LocationDto {
+  @IsOptional() @IsString() city?: string;
+  @IsOptional() @IsString() province?: string;
+  @IsNotEmpty() @IsString() country!: string;
+}
+
+export class CreateJobEducationRequirementDto {
+  @ApiPropertyOptional({
+    description: 'ID ของระดับการศึกษา (ถ้าไม่ระบุจะใช้ degreeLevel แทน)',
+    example: 'uuid-degree-level-id',
+  })
+  @IsOptional()
+  @IsString()
+  degreeLevelId?: string;
+
+  @ApiPropertyOptional({
+    description: 'ชื่อระดับการศึกษา (จะสร้างใหม่ถ้ายังไม่มีในระบบ)',
+    example: 'Bachelor Degree',
+  })
+  @IsOptional()
+  @IsString()
+  degreeLevel?: string;
+
+  @ApiPropertyOptional({
+    description: 'สาขาวิชาที่ต้องการ',
+    example: 'Computer Engineering',
+  })
+  @IsOptional()
+  @IsString()
+  fieldOfStudy?: string;
+
+  @ApiPropertyOptional({
+    description: 'เป็นเงื่อนไขทางเลือกหรือไม่ (Optional)',
+    default: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  isOptional?: boolean;
+}
+
 export class CreateJobPostDto {
   @ApiProperty({
     description: 'ชื่อตำแหน่งงาน',
@@ -85,11 +128,9 @@ export class CreateJobPostDto {
     example: { city: 'Bangkok', province: 'Bangkok', country: 'Thailand' },
   })
   @IsOptional()
-  location?: {
-    city?: string;
-    province?: string;
-    country: string;
-  };
+  @ValidateNested()
+  @Type(() => LocationDto)
+  location?: LocationDto;
 
   @ApiPropertyOptional({
     description: 'ID ของประเภทการจ้างงาน (ถ้าไม่ระบุจะใช้ employmentType แทน)',
@@ -124,20 +165,12 @@ export class CreateJobPostDto {
   experienceLevel?: string;
 
   @ApiPropertyOptional({
-    description: 'ID ของหมวดหมู่งาน (ถ้าไม่ระบุจะใช้ category แทน)',
-    example: 'uuid-category-id',
-  })
-  @IsOptional()
-  @IsString()
-  categoryId?: string;
-
-  @ApiPropertyOptional({
     description: 'ชื่อหมวดหมู่งาน (จะสร้างใหม่ถ้ายังไม่มี)',
     example: 'Software Development',
   })
-  @IsOptional()
+  @IsNotEmpty({ message: 'หมวดหมู่งานห้ามว่าง' })
   @IsString()
-  category?: string;
+  category!: string;
 
   @ApiPropertyOptional({
     description:
@@ -191,4 +224,14 @@ export class CreateJobPostDto {
   @IsArray()
   @IsString({ each: true })
   skills?: string[];
+
+  @ApiPropertyOptional({
+    description: 'รายการเงื่อนไขด้านการศึกษาที่ต้องการ',
+    type: [CreateJobEducationRequirementDto],
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true }) // 👈 บังคับให้ตรวจสอบข้อมูลระดับลูก
+  @Type(() => CreateJobEducationRequirementDto) // 👈 แปลง Type ให้ NestJS รู้จัก
+  educationRequirements?: CreateJobEducationRequirementDto[];
 }

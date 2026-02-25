@@ -2,6 +2,7 @@ import { GenerateContentResponse, GoogleGenAI } from '@google/genai';
 import {
   Injectable,
   InternalServerErrorException,
+  NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -13,6 +14,9 @@ import { AnalyzeResultDto } from './dto/analyze-result.dto';
 import ExtractResumeInfoDto from './dto/extract-resume-info.dto';
 import { ResumeDto } from './dto/resume.dto';
 import { CategoriesService } from 'src/categories/categories.service';
+import { AiAnalysisResultsService } from 'src/ai-analysis-results/ai-analysis-results.service';
+import { CreateAiAnalysisResultDto } from 'src/ai-analysis-results/dto/create-ai-analysis-result.dto';
+import { AiAnalysisResult } from '@prisma/client';
 
 @Injectable()
 export class AiService implements OnModuleInit {
@@ -28,6 +32,7 @@ export class AiService implements OnModuleInit {
     private readonly configService: ConfigService,
     private readonly prisma: PrismaService,
     private readonly categoriesService: CategoriesService,
+    private readonly aiAnalysisResultsService: AiAnalysisResultsService,
   ) {}
 
   onModuleInit() {
@@ -236,12 +241,47 @@ export class AiService implements OnModuleInit {
     return (await this.askAI(prompt, responseSchema)) as ResumeDto;
   }
 
+  private async findAnalysisResultExist(
+    resumeUrlUsed: string,
+    jobId: string,
+  ): Promise<AiAnalysisResult | undefined> {
+    const aiAnalysisResult = await this.prisma.aiAnalysisResult.findFirst({
+      where: {
+        resumeUrlUsed: resumeUrlUsed,
+        jobPostId: jobId,
+      },
+    });
+    return aiAnalysisResult || undefined;
+  }
+
   /**
    * UC7 & UC19: Analyze matching score (Matching Analysis)
    */
   async analyzeJobMatching(
     analyzeJobMatchingDto: AnalyzeJobMatchingDto,
   ): Promise<AnalyzeResultDto> {
+    const profile = await this.prisma.profile.findUnique({
+      where: { id: analyzeJobMatchingDto.profileId },
+    });
+    if (!profile) throw new NotFoundException('Profile not found.');
+    if (!profile.resumeUrl) throw new NotFoundException('Resume not found.');
+
+    const existedAnalysisResult = await this.findAnalysisResultExist(
+      profile.resumeUrl,
+      analyzeJobMatchingDto.jobId,
+    );
+
+    if (existedAnalysisResult)
+      return {
+        aiAnalysisResultId: existedAnalysisResult.id,
+        jobId: analyzeJobMatchingDto.jobId,
+        profileId: analyzeJobMatchingDto.profileId,
+        aiScore: existedAnalysisResult.aiScore,
+        strengths: [],
+        weaknesses: [],
+        summary: existedAnalysisResult.summary,
+      };
+
     const prompt = `
       Analyze the suitability between the "applicant" and the "job position".
 
@@ -300,10 +340,70 @@ export class AiService implements OnModuleInit {
       prompt,
       responseSchema,
     )) as AnalyzeResultDto;
+
     result.jobId = analyzeJobMatchingDto.jobId; // Attach jobId for later reference
     result.profileId = analyzeJobMatchingDto.profileId; // Attach profileId for later reference
 
-    return result;
+    const [edu, exp, skill] = await Promise.all([
+      this.prisma.education.findMany({
+        where: { profileId: analyzeJobMatchingDto.profileId },
+        include: {
+          degreeLevel: {
+            select: { name: true },
+          },
+        },
+      }),
+      this.prisma.experience.findMany({
+        where: { profileId: analyzeJobMatchingDto.profileId },
+      }),
+      this.prisma.profileSkill.findMany({
+        where: { profileId: analyzeJobMatchingDto.profileId },
+        include: {
+          skill: {
+            select: { name: true },
+          },
+        },
+      }),
+    ]);
+
+    const eduSnapshotted = edu.map((edu) => ({
+      university: edu.university,
+      fieldOfStudy: edu.fieldOfStudy,
+      graduationYear: edu.graduationYear,
+      degreeName: edu.degreeName,
+      degreeLevel: edu.degreeLevel.name,
+    }));
+
+    const expSnapshotted = exp.map((exp) => ({
+      jobTitle: exp.jobTitle,
+      companyName: exp.companyName,
+      description: exp.description,
+      startDate: exp.startDate,
+      endDate: exp.endDate,
+    }));
+
+    const skillsSnapshotted = skill.map((skill) => skill.skill.name);
+
+    const aiAnalysisResultData: CreateAiAnalysisResultDto = {
+      aiScore: result.aiScore,
+      strengths: result.strengths,
+      weaknesses: result.weaknesses,
+      summary: result.summary,
+      modelVersion: this.model,
+      resumeTextUsed: analyzeJobMatchingDto.applicantSummary,
+      resumeUrlUsed: profile.resumeUrl,
+      snapshottedEducation: JSON.stringify(eduSnapshotted),
+      snapshottedExperience: JSON.stringify(expSnapshotted),
+      snapshottedSkills: skillsSnapshotted,
+      profileId: analyzeJobMatchingDto.profileId,
+      jobPostId: analyzeJobMatchingDto.jobId,
+      triggeredByUserId: profile.userId,
+    };
+
+    const aiAnalysisResult =
+      await this.aiAnalysisResultsService.create(aiAnalysisResultData);
+
+    return { ...result, aiAnalysisResultId: aiAnalysisResult.id };
   }
 
   async analyzeMultipleJobsForProfile(
@@ -393,10 +493,42 @@ export class AiService implements OnModuleInit {
     });
 
     const [edu, exp, skill] = await Promise.all([
-      this.prisma.education.findMany({ where: { profileId } }),
+      this.prisma.education.findMany({
+        where: { profileId },
+        include: {
+          degreeLevel: {
+            select: { name: true },
+          },
+        },
+      }),
       this.prisma.experience.findMany({ where: { profileId } }),
-      this.prisma.profileSkill.findMany({ where: { profileId } }),
+      this.prisma.profileSkill.findMany({
+        where: { profileId },
+        include: {
+          skill: {
+            select: { name: true },
+          },
+        },
+      }),
     ]);
+
+    const eduSnapshotted = edu.map((edu) => ({
+      university: edu.university,
+      fieldOfStudy: edu.fieldOfStudy,
+      graduationYear: edu.graduationYear,
+      degreeName: edu.degreeName,
+      degreeLevel: edu.degreeLevel.name,
+    }));
+
+    const expSnapshotted = exp.map((exp) => ({
+      jobTitle: exp.jobTitle,
+      companyName: exp.companyName,
+      description: exp.description,
+      startDate: exp.startDate,
+      endDate: exp.endDate,
+    }));
+
+    const skillsSnapshotted = skill.map((skill) => skill.skill.name);
 
     await this.prisma.aiAnalysisResult.createMany({
       data: result.map((item) => ({
@@ -407,9 +539,9 @@ export class AiService implements OnModuleInit {
         modelVersion: this.model,
         resumeTextUsed: profile,
         resumeUrlUsed: resumeUrl,
-        snapshottedEducation: JSON.stringify(edu),
-        snapshottedExperience: JSON.stringify(exp),
-        snapshottedSkills: JSON.stringify(skill),
+        snapshottedEducation: JSON.stringify(eduSnapshotted),
+        snapshottedExperience: JSON.stringify(expSnapshotted),
+        snapshottedSkills: JSON.stringify(skillsSnapshotted),
         jobPostId: item.jobId,
         profileId: item.profileId,
         triggeredByUserId,
@@ -432,6 +564,26 @@ export class AiService implements OnModuleInit {
     }));
 
     result.push(...existingResult);
+
+    const JobResults = await this.prisma.jobPost.findMany({
+      where: {
+        id: { in: result.map((r) => r.jobId) },
+      },
+      select: {
+        id: true,
+        title: true,
+        company: {
+          select: {
+            name: true,
+          },
+        },
+      },
+    });
+
+    result.map((item) => {
+      const job = JobResults.find((r) => r.id === item.jobId);
+      if (job) item.job = job;
+    });
 
     return result;
   }

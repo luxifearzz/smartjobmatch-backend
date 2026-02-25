@@ -13,6 +13,8 @@ import { ApplicationsModule } from './applications/applications.module';
 import { LoggerMiddleware } from './middlewares/logger.middleware';
 import { JobRecommendationsModule } from './job-recommendations/job-recommendations.module';
 import { CategoriesModule } from './categories/categories.module';
+import { AiAnalysisResultsModule } from './ai-analysis-results/ai-analysis-results.module';
+import { CandidateRecommendationsModule } from './candidate-recommendations/candidate-recommendations.module';
 
 @Module({
   imports: [
@@ -30,6 +32,8 @@ import { CategoriesModule } from './categories/categories.module';
     ApplicationsModule,
     JobRecommendationsModule,
     CategoriesModule,
+    AiAnalysisResultsModule,
+    CandidateRecommendationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

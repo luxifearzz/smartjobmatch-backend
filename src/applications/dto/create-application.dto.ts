@@ -8,5 +8,5 @@ export class CreateApplicationDto {
   })
   @IsString()
   @IsNotEmpty()
-  jobPostId: string;
+  jobPostId!: string;
 }

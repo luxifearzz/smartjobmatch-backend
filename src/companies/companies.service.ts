@@ -80,7 +80,35 @@ export class CompaniesService {
   async findMyCompany(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      include: { company: true },
+      include: {
+        company: {
+          include: {
+            jobPosts: {
+              select: {
+                id: true,
+                title: true,
+                description: true,
+                salaryMin: true,
+                salaryMax: true,
+                currency: true,
+                isActive: true,
+                workplaceType: true,
+                postedAt: true,
+                location: true,
+                employmentType: true,
+                category: true,
+                applications: {
+                  select: {
+                    id: true,
+                    status: true,
+                    appliedAt: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
     });
 
     if (!user) {

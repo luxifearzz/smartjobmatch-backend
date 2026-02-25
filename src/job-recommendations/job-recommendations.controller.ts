@@ -18,24 +18,4 @@ export class JobRecommendationsController {
   async getRecommendations(@Req() req: Request & { user: UserJwtDto }) {
     return this.jobRecommendationsService.recommendJobsFullSystem(req.user.sub);
   }
-  //   @Post()
-  //   create(@Body() createJobRecommendationDto: CreateJobRecommendationDto) {
-  //     return this.jobRecommendationsService.create(createJobRecommendationDto);
-  //   }
-  //   @Get()
-  //   findAll() {
-  //     return this.jobRecommendationsService.findAll();
-  //   }
-  //   @Get(':id')
-  //   findOne(@Param('id') id: string) {
-  //     return this.jobRecommendationsService.findOne(+id);
-  //   }
-  //   @Patch(':id')
-  //   update(@Param('id') id: string, @Body() updateJobRecommendationDto: UpdateJobRecommendationDto) {
-  //     return this.jobRecommendationsService.update(+id, updateJobRecommendationDto);
-  //   }
-  //   @Delete(':id')
-  //   remove(@Param('id') id: string) {
-  //     return this.jobRecommendationsService.remove(+id);
-  //   }
 }

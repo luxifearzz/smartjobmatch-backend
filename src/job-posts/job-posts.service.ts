@@ -1,14 +1,15 @@
 import {
-  Injectable,
+  BadRequestException,
   ForbiddenException,
+  Injectable,
   NotFoundException,
   UnauthorizedException,
-  BadRequestException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { AiService } from 'src/ai/ai.service';
+import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateJobPostDto } from './dto/create-job-post.dto';
 import { UpdateJobPostDto } from './dto/update-job-post.dto';
-import { PrismaService } from 'src/prisma/prisma.service';
-import { Prisma } from '@prisma/client';
 
 type SkillInput = {
   skillIds?: string[];
@@ -24,9 +25,39 @@ type NameUpsertDelegate = {
   }): Promise<{ id: string }>;
 };
 
+const jobWithRelationsInclude = {
+  skillRequirements: { include: { skill: true } },
+  company: true,
+  location: true,
+  employmentType: true,
+  experienceLevel: true,
+  category: true, // ✅ เพิ่ม: ดึงข้อมูลหมวดหมู่มาด้วย
+} satisfies Prisma.JobPostInclude;
+
+type JobWithRelations = Prisma.JobPostGetPayload<{
+  include: typeof jobWithRelationsInclude;
+}>;
+
+const profileWithRelationsInclude = {
+  skills: { include: { skill: true } },
+  experiences: true,
+  educations: true,
+  applications: { select: { jobPostId: true } },
+  interestedCategories: {
+    select: { id: true, name: true }, // ดึง name มาด้วยเผื่อใช้ใน summary
+  },
+} satisfies Prisma.ProfileInclude;
+
+type ProfileWithRelations = Prisma.ProfileGetPayload<{
+  include: typeof profileWithRelationsInclude;
+}>;
+
 @Injectable()
 export class JobPostsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly aiService: AiService,
+  ) {}
 
   private readonly jobPostInclude = {
     company: {
@@ -43,6 +74,11 @@ export class JobPostsService {
     skillRequirements: {
       include: {
         skill: true,
+      },
+    },
+    educationRequirements: {
+      include: {
+        degreeLevel: true,
       },
     },
     applications: {
@@ -94,6 +130,7 @@ export class JobPostsService {
     if (locationId) return locationId;
     if (!location) return currentId ?? undefined;
 
+    // 1. ลองค้นหาดูก่อน (Check)
     const existing = await tx.location.findFirst({
       where: {
         city: location.city ?? null,
@@ -104,15 +141,38 @@ export class JobPostsService {
 
     if (existing) return existing.id;
 
-    const created = await tx.location.create({
-      data: {
-        city: location.city,
-        province: location.province,
-        country: location.country,
-      },
-    });
+    // 2. ถ้าไม่มี ให้พยายามสร้าง (Act)
+    try {
+      const created = await tx.location.create({
+        data: {
+          city: location.city,
+          province: location.province,
+          country: location.country,
+        },
+      });
+      return created.id;
+    } catch (error) {
+      // 3. 🔥 ดักจับ Race Condition: ถ้ามี Request อื่นแย่งสร้างไปก่อนหน้านี้ในเสี้ยววินาที
+      // ฐานข้อมูลจะโยน Error P2002 ออกมา
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        // ให้ไปดึงข้อมูลตัวที่เพิ่งถูกคนอื่นสร้างเสร็จมาใช้แทน
+        const raceExisting = await tx.location.findFirst({
+          where: {
+            city: location.city ?? null,
+            province: location.province ?? null,
+            country: location.country,
+          },
+        });
 
-    return created.id;
+        if (raceExisting) return raceExisting.id;
+      }
+
+      // ถ้าเป็น Error ชนิดอื่นที่ไม่ใช่ข้อมูลซ้ำ ให้โยน Error ตามปกติ
+      throw error;
+    }
   }
   private async resolveLookupByName<T extends NameUpsertDelegate>(
     delegate: T,
@@ -183,97 +243,199 @@ export class JobPostsService {
     this.validateWeights(skillWeight, educationWeight, experienceWeight);
 
     // 3️⃣ Transaction
-    return this.prisma.$transaction(async (tx) => {
-      /**
-       * ==========================================
-       * 🔥 PARALLEL LOOKUP RESOLUTION
-       * ==========================================
-       */
+    return this.prisma.$transaction(
+      async (tx) => {
+        /**
+         * ==========================================
+         * 🔥 PARALLEL LOOKUP RESOLUTION
+         * ==========================================
+         */
 
-      const [
-        locationId,
-        employmentTypeId,
-        experienceLevelId,
-        categoryId,
-        skillIdsToUse,
-      ] = await Promise.all([
-        this.resolveLocation(tx, {
-          locationId: createJobPostDto.locationId,
-          location: createJobPostDto.location,
-        }),
-        this.resolveLookupByName(tx.employmentType, {
-          id: createJobPostDto.employmentTypeId,
-          name: createJobPostDto.employmentType,
-        }),
-        this.resolveLookupByName(tx.experienceLevel, {
-          id: createJobPostDto.experienceLevelId,
-          name: createJobPostDto.experienceLevel,
-        }),
-        this.resolveLookupByName(tx.category, {
-          id: createJobPostDto.categoryId,
-          name: createJobPostDto.category,
-        }),
-        this.resolveSkills(tx, createJobPostDto),
-      ]);
+        // 🆕 เตรียมการ Resolve ระดับการศึกษาทั้งหมด (ถ้ามีการส่งเข้ามา)
+        const resolveEducationsPromise = async () => {
+          if (!createJobPostDto.educationRequirements?.length) return [];
 
-      /**
-       * ==========================================
-       * 🏗 CREATE JOB POST
-       * ==========================================
-       */
+          return Promise.all(
+            createJobPostDto.educationRequirements.map(async (edu) => {
+              const degreeLevelId = await this.resolveLookupByName(
+                tx.degreeLevel,
+                {
+                  id: edu.degreeLevelId,
+                  name: edu.degreeLevel,
+                },
+              );
 
-      const jobPost = await tx.jobPost.create({
-        data: {
-          title: createJobPostDto.title,
-          description: createJobPostDto.description,
-          workplaceType: createJobPostDto.workplaceType,
-          salaryMin: createJobPostDto.salaryMin,
-          salaryMax: createJobPostDto.salaryMax,
-          currency: createJobPostDto.currency,
-          isActive: createJobPostDto.isActive ?? true,
-          companyId: user.companyId!,
+              if (!degreeLevelId) {
+                throw new BadRequestException(
+                  'ข้อมูล Degree Level ต้องระบุ id หรือ name อย่างใดอย่างหนึ่ง',
+                );
+              }
+
+              return {
+                degreeLevelId,
+                fieldOfStudy: edu.fieldOfStudy,
+                isOptional: edu.isOptional ?? false,
+              };
+            }),
+          );
+        };
+
+        const [
           locationId,
           employmentTypeId,
           experienceLevelId,
           categoryId,
-          skillWeight,
-          educationWeight,
-          experienceWeight,
-        },
-      });
+          skillIdsToUse,
+          resolvedEducations,
+        ] = await Promise.all([
+          this.resolveLocation(tx, {
+            locationId: createJobPostDto.locationId,
+            location: createJobPostDto.location,
+          }),
+          this.resolveLookupByName(tx.employmentType, {
+            id: createJobPostDto.employmentTypeId,
+            name: createJobPostDto.employmentType,
+          }),
+          this.resolveLookupByName(tx.experienceLevel, {
+            id: createJobPostDto.experienceLevelId,
+            name: createJobPostDto.experienceLevel,
+          }),
+          this.prisma.category
+            .findUnique({
+              where: { name: createJobPostDto.category },
+              select: { id: true },
+            })
+            .then((cat) => cat?.id),
+          this.resolveSkills(tx, createJobPostDto),
+          resolveEducationsPromise(),
+        ]);
 
-      /**
-       * ==========================================
-       * 🔗 CREATE SKILL REQUIREMENTS
-       * ==========================================
-       */
+        if (!categoryId) {
+          throw new BadRequestException(
+            `Category "${createJobPostDto.category}" not found and cannot be created automatically. Please choose an existing category.`,
+          );
+        }
 
-      if (skillIdsToUse.length > 0) {
-        await tx.jobRequirement.createMany({
-          data: skillIdsToUse.map((skillId) => ({
-            jobPostId: jobPost.id,
-            skillId,
-          })),
-          skipDuplicates: true, // กัน edge case
+        /**
+         * ==========================================
+         * 🏗 CREATE JOB POST
+         * ==========================================
+         */
+
+        const jobPost = await tx.jobPost.create({
+          data: {
+            title: createJobPostDto.title,
+            description: createJobPostDto.description,
+            workplaceType: createJobPostDto.workplaceType,
+            salaryMin: createJobPostDto.salaryMin,
+            salaryMax: createJobPostDto.salaryMax,
+            currency: createJobPostDto.currency,
+            isActive: createJobPostDto.isActive ?? true,
+            companyId: user.companyId!,
+            locationId,
+            employmentTypeId,
+            experienceLevelId,
+            categoryId,
+            skillWeight,
+            educationWeight,
+            experienceWeight,
+          },
         });
-      }
 
-      /**
-       * ==========================================
-       * 📦 RETURN WITH RELATIONS
-       * ==========================================
-       */
+        /**
+         * ==========================================
+         * 🔗 CREATE SKILL REQUIREMENTS
+         * ==========================================
+         */
 
-      return tx.jobPost.findUnique({
-        where: { id: jobPost.id },
-        include: this.jobPostInclude,
-      });
-    });
+        if (skillIdsToUse.length > 0) {
+          await tx.jobRequirement.createMany({
+            data: skillIdsToUse.map((skillId) => ({
+              jobPostId: jobPost.id,
+              skillId,
+            })),
+            skipDuplicates: true, // กัน edge case
+          });
+        }
+
+        // 🆕 สร้าง Education Requirements
+        if (resolvedEducations.length > 0) {
+          await tx.jobEducationRequirement.createMany({
+            data: resolvedEducations.map((edu) => ({
+              jobPostId: jobPost.id,
+              degreeLevelId: edu.degreeLevelId,
+              fieldOfStudy: edu.fieldOfStudy,
+              isOptional: edu.isOptional,
+            })),
+            skipDuplicates: true,
+          });
+        }
+
+        /**
+         * ==========================================
+         * 📦 RETURN WITH RELATIONS
+         * ==========================================
+         */
+
+        return tx.jobPost.findUnique({
+          where: { id: jobPost.id },
+          include: this.jobPostInclude,
+        });
+      },
+      {
+        maxWait: 5000, // เวลาสูงสุดที่ยอมรอเพื่อขอ Connection จาก Database (default: 2000ms)
+        timeout: 15000, // เวลาสูงสุดที่ยอมให้ Transaction นี้ทำงานจนเสร็จ (default: 5000ms)
+      },
+    );
   }
 
-  findAll(userId?: string) {
+  async findAll(userId?: string, query?: string) {
+    const tokens = query?.toLowerCase().split(' ').filter(Boolean);
+
+    // 1. หา profileId เฉพาะกรณีที่มี userId ส่งเข้ามา
+    // ใช้ select: { id: true } เพื่อลดภาระการดึงข้อมูลที่ไม่จำเป็น
+    let profileId: string | undefined;
+    if (userId) {
+      const profile = await this.prisma.profile.findUnique({
+        where: { userId },
+        select: { id: true },
+      });
+      profileId = profile?.id;
+    }
+
     return this.prisma.jobPost.findMany({
-      where: { isActive: true },
+      where: {
+        isActive: true,
+        ...(profileId && {
+          NOT: {
+            applications: {
+              some: {
+                profileId,
+              },
+            },
+          },
+        }),
+        ...(tokens &&
+          tokens.length > 0 && {
+            OR: [
+              ...tokens.map(
+                (token): Prisma.JobPostWhereInput => ({
+                  title: {
+                    contains: token,
+                    mode: Prisma.QueryMode.insensitive,
+                  },
+                }),
+              ),
+              {
+                category: {
+                  keywords: {
+                    hasSome: tokens,
+                  },
+                },
+              } as Prisma.JobPostWhereInput,
+            ],
+          }),
+      },
       include: {
         company: {
           select: {
@@ -282,15 +444,32 @@ export class JobPostsService {
             logoUrl: true,
           },
         },
+        category: true,
         location: true,
         employmentType: true,
         experienceLevel: true,
-        category: true,
         skillRequirements: {
           include: {
             skill: true,
           },
         },
+        // 2. 👈 จุดที่แก้ไข: ดึงและกรอง aiAnalysisResults
+        aiAnalysisResults: profileId
+          ? {
+              where: {
+                profileId: profileId, // กรองเอาเฉพาะผลของตัวเอง
+              },
+              // 💡 ออปชันเสริม: หากคำว่า "เฉพาะคะแนน" หมายถึงไม่ต้องการฟิลด์ strengths, weaknesses ติดไปด้วย
+              // ให้ลบบรรทัดบน (เปิด select ปิด include/where เปล่าๆ) และใช้โค้ดด้านล่างนี้แทน:
+              /*
+            select: {
+              id: true,
+              aiScore: true,
+              summary: true,
+            }
+            */
+            }
+          : false, // หากไม่มี profileId ให้ปิดการ Include ตารางนี้ไปเลย (ส่งกลับเป็น undefined)
       },
     });
   }
@@ -329,23 +508,40 @@ export class JobPostsService {
       experienceLevel: true,
       category: true,
       skillRequirements: {
-        include: {
-          skill: true,
+        select: {
+          skill: {
+            select: {
+              name: true,
+            },
+          },
         },
       },
       ...(isOwnerCompany && {
         applications: {
-          include: {
+          select: {
+            id: true,
+            profileId: true,
             profile: {
-              include: {
+              select: {
                 user: {
-                  omit: {
-                    password: true,
+                  select: {
+                    firstName: true,
+                    lastName: true,
+                    email: true,
+                    phone: true,
+                    profilePictureUrl: true,
                   },
                 },
               },
             },
-            aiAnalysisResult: true,
+            status: true,
+            appliedAt: true,
+            aiAnalysisResult: {
+              select: {
+                aiScore: true,
+                summary: true,
+              },
+            },
           },
         },
       }),
@@ -355,6 +551,90 @@ export class JobPostsService {
       where: { id },
       include,
     });
+  }
+
+  async aiAnalyzeJobPost(userId: string, jobPostId: string) {
+    const [profile, job] = await Promise.all([
+      this.prisma.profile.findUnique({
+        where: { userId },
+        include: profileWithRelationsInclude,
+      }),
+      this.prisma.jobPost.findUnique({
+        where: { id: jobPostId },
+        include: jobWithRelationsInclude,
+      }),
+    ]);
+
+    if (!profile || !job) {
+      throw new NotFoundException('Profile or job post not found.');
+    }
+
+    try {
+      return await this.aiService.analyzeJobMatching({
+        profileId: profile.id,
+        jobId: jobPostId,
+        applicantSummary: this.generateProfileSummary(profile),
+        jobDescription: this.formatJobForAI(job),
+        skillWeight: job.skillWeight,
+        educationWeight: job.educationWeight,
+        experienceWeight: job.experienceWeight,
+      });
+    } catch (_) {
+      throw new BadRequestException('AI analysis failed.');
+    }
+  }
+
+  private generateProfileSummary(profile: ProfileWithRelations): string {
+    const skills = profile.skills.map((s) => s.skill.name).join(', ');
+    // ✅ ใช้ ?. (Optional Chaining) และ ?? (Null Coalescing) ร่วมกับการระบุ Type
+    const categoryList =
+      (profile.interestedCategories as { name: string }[]) ?? [];
+
+    const categories = categoryList.map((c) => c.name).join(', ');
+
+    const exps = profile.experiences
+      .map((e) => {
+        const year = e.startDate ? new Date(e.startDate).getFullYear() : 'N/A';
+        return `- ${e.jobTitle} at ${e.companyName || 'Unknown Company'} (${year})`;
+      })
+      .join('\n');
+
+    const edus = profile.educations
+      .map(
+        (e) =>
+          `- ${e.degreeName} in ${e.fieldOfStudy || 'N/A'} at ${e.university}`,
+      )
+      .join('\n');
+
+    return `
+      Summary: ${profile.summary || 'N/A'}
+      Interested Fields: ${categories}
+      Skills: ${skills}
+      Experience:
+      ${exps}
+      Education:
+      ${edus}
+    `.trim();
+  }
+  private formatJobForAI(job: JobWithRelations): string {
+    const skills = job.skillRequirements.map((s) => s.skill.name).join(', ');
+
+    return `
+      Title: ${job.title}
+      Category: ${job.category?.name || 'General'} 
+      Company: ${job.company.name}
+      Location: ${job.location?.city || 'N/A'}, ${job.location?.country || 'N/A'}
+      Type: ${job.employmentType?.name || 'N/A'}
+      Level: ${job.experienceLevel?.name || 'N/A'}
+      Salary: ${job.salaryMin || 0} - ${job.salaryMax || 'Neg.'}
+      
+      Description: 
+      ${job.description.substring(0, 600)}...
+
+      Required Skills: ${skills}
+      
+      Weights: Skill=${job.skillWeight}, Exp=${job.experienceWeight}, Edu=${job.educationWeight}
+    `.trim();
   }
 
   async getApplicationsForJobPost(userId: string, jobPostId: string) {
@@ -479,7 +759,6 @@ export class JobPostsService {
      * 🎯 Validate Weights
      * ==========================================
      */
-
     const skillWeight = dto.skillWeight ?? jobPost.skillWeight;
     const educationWeight = dto.educationWeight ?? jobPost.educationWeight;
     const experienceWeight = dto.experienceWeight ?? jobPost.experienceWeight;
@@ -497,10 +776,59 @@ export class JobPostsService {
      * 🔒 TRANSACTION
      * ==========================================
      */
+    return this.prisma.$transaction(
+      async (tx) => {
+        // 1️⃣ ฟังก์ชันเตรียม Resolve ข้อมูลการศึกษา
+        const resolveEducationsPromise = async () => {
+          if (dto.educationRequirements === undefined) return undefined;
+          if (dto.educationRequirements.length === 0) return [];
 
-    return this.prisma.$transaction(async (tx) => {
-      const [locationId, employmentTypeId, experienceLevelId, categoryId] =
-        await Promise.all([
+          return Promise.all(
+            dto.educationRequirements.map(async (edu) => {
+              const degreeLevelId = await this.resolveLookupByName(
+                tx.degreeLevel,
+                {
+                  id: edu.degreeLevelId,
+                  name: edu.degreeLevel,
+                },
+              );
+
+              if (!degreeLevelId) {
+                throw new BadRequestException(
+                  'ข้อมูล Degree Level ต้องระบุ id หรือ name อย่างใดอย่างหนึ่ง',
+                );
+              }
+
+              return {
+                degreeLevelId,
+                fieldOfStudy: edu.fieldOfStudy,
+                isOptional: edu.isOptional ?? false,
+              };
+            }),
+          );
+        };
+
+        // 2️⃣ ฟังก์ชันเตรียม Resolve ข้อมูลทักษะ (Skill)
+        const resolveSkillsPromise = async () => {
+          // หากไม่มีการส่งฟิลด์ทักษะมาเลย ให้คืนค่า undefined เพื่อจะได้ไม่ต้องไปลบ/สร้างใหม่
+          if (dto.skills === undefined && dto.skillIds === undefined) {
+            return undefined;
+          }
+          // เรียกใช้ฟังก์ชันเดิมของคุณ โดยทำงานขนานไปกับคิวรีอื่นๆ
+          return this.resolveSkills(tx, dto);
+        };
+
+        /**
+         * 🔥 PARALLEL LOOKUP RESOLUTION (ดึงข้อมูล/สร้างข้อมูลพื้นฐานพร้อมกัน)
+         */
+        const [
+          locationId,
+          employmentTypeId,
+          experienceLevelId,
+          categoryId,
+          resolvedEducations, // 👈 ข้อมูล Education ที่ Resolve แล้ว
+          skillIdsToUse, // 👈 ข้อมูล Skill ที่ Resolve แล้ว
+        ] = await Promise.all([
           this.resolveLocation(tx, {
             locationId: dto.locationId,
             location: dto.location,
@@ -516,58 +844,91 @@ export class JobPostsService {
             name: dto.experienceLevel,
             currentId: jobPost.experienceLevelId,
           }),
-          this.resolveLookupByName(tx.category, {
-            id: dto.categoryId,
-            name: dto.category,
-            currentId: jobPost.categoryId,
-          }),
+          this.prisma.category
+            .findUnique({
+              where: { name: dto.category ?? undefined },
+              select: { id: true },
+            })
+            .then((cat) => cat?.id ?? jobPost.categoryId),
+          resolveEducationsPromise(), // 🏃 ทำงานพร้อมกัน
+          resolveSkillsPromise(), // 🏃 ทำงานพร้อมกัน
         ]);
 
-      /**
-       * 🔥 Skill Handling (ถ้ามีการอัปเดต)
-       */
-      if (dto.skills !== undefined || dto.skillIds !== undefined) {
-        await tx.jobRequirement.deleteMany({
-          where: { jobPostId: id },
-        });
-
-        const skillIdsToUse = await this.resolveSkills(tx, dto);
-
-        if (skillIdsToUse.length > 0) {
-          await tx.jobRequirement.createMany({
-            data: skillIdsToUse.map((skillId) => ({
-              jobPostId: id,
-              skillId,
-            })),
-            skipDuplicates: true,
-          });
+        if (!categoryId) {
+          throw new BadRequestException(
+            `Category "${dto.category}" not found and cannot be created automatically. Please choose an existing category.`,
+          );
         }
-      }
 
-      /**
-       * 🔥 Update JobPost
-       */
-      return tx.jobPost.update({
-        where: { id },
-        data: {
-          title: dto.title,
-          description: dto.description,
-          workplaceType: dto.workplaceType,
-          salaryMin: dto.salaryMin,
-          salaryMax: dto.salaryMax,
-          currency: dto.currency,
-          isActive: dto.isActive,
-          locationId,
-          employmentTypeId,
-          experienceLevelId,
-          categoryId,
-          skillWeight,
-          educationWeight,
-          experienceWeight,
-        },
-        include: this.jobPostInclude,
-      });
-    });
+        /**
+         * 🔥 Skill Handling (ลบของเดิม สร้างของใหม่)
+         */
+        if (skillIdsToUse !== undefined) {
+          await tx.jobRequirement.deleteMany({
+            where: { jobPostId: id },
+          });
+
+          if (skillIdsToUse.length > 0) {
+            await tx.jobRequirement.createMany({
+              data: skillIdsToUse.map((skillId) => ({
+                jobPostId: id,
+                skillId,
+              })),
+              skipDuplicates: true,
+            });
+          }
+        }
+
+        /**
+         * 🔥 Education Handling (ลบของเดิม สร้างของใหม่)
+         */
+        if (resolvedEducations !== undefined) {
+          await tx.jobEducationRequirement.deleteMany({
+            where: { jobPostId: id },
+          });
+
+          if (resolvedEducations.length > 0) {
+            await tx.jobEducationRequirement.createMany({
+              data: resolvedEducations.map((edu) => ({
+                jobPostId: id,
+                degreeLevelId: edu.degreeLevelId,
+                fieldOfStudy: edu.fieldOfStudy,
+                isOptional: edu.isOptional,
+              })),
+              skipDuplicates: true,
+            });
+          }
+        }
+
+        /**
+         * 🔥 Update JobPost
+         */
+        return tx.jobPost.update({
+          where: { id },
+          data: {
+            title: dto.title,
+            description: dto.description,
+            workplaceType: dto.workplaceType,
+            salaryMin: dto.salaryMin,
+            salaryMax: dto.salaryMax,
+            currency: dto.currency,
+            isActive: dto.isActive,
+            locationId,
+            employmentTypeId,
+            experienceLevelId,
+            categoryId,
+            skillWeight,
+            educationWeight,
+            experienceWeight,
+          },
+          include: this.jobPostInclude,
+        });
+      },
+      {
+        maxWait: 5000, // เวลาสูงสุดที่ยอมรอเพื่อขอ Connection จาก Database (default: 2000ms)
+        timeout: 15000, // เวลาสูงสุดที่ยอมให้ Transaction นี้ทำงานจนเสร็จ (default: 5000ms)
+      },
+    );
   }
 
   async remove(userId: string, id: string) {

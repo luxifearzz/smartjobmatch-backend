@@ -4,10 +4,11 @@ import { AiController } from './ai.controller';
 import { PdfModule } from '../pdf/pdf.module';
 import { PrismaModule } from 'src/prisma/prisma.module';
 import { CategoriesModule } from 'src/categories/categories.module';
+import { AiAnalysisResultsModule } from 'src/ai-analysis-results/ai-analysis-results.module';
 
 @Global()
 @Module({
-  imports: [PdfModule, PrismaModule, CategoriesModule],
+  imports: [PdfModule, PrismaModule, CategoriesModule, AiAnalysisResultsModule],
   controllers: [AiController],
   providers: [AiService],
   exports: [AiService],

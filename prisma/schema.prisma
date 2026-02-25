@@ -5,11 +5,11 @@ generator client {
   provider = "prisma-client-js"
 }
 
-generator nestjsClass {
-  provider = "prisma-class-generator"
-  output   = "../src/_gen/prisma-class"
-  dryRun   = false
-}
+// generator nestjsClass {
+//   provider = "prisma-class-generator"
+//   output   = "../src/_gen/prisma-class"
+//   dryRun   = false
+// }
 
 datasource db {
   provider = "postgresql"
@@ -184,8 +184,8 @@ model JobPost {
   employmentTypeId  String?
   experienceLevel   ExperienceLevel? @relation(fields: [experienceLevelId], references: [id])
   experienceLevelId String?
-  category          Category?        @relation(fields: [categoryId], references: [id])
-  categoryId        String?
+  category          Category         @relation(fields: [categoryId], references: [id])
+  categoryId        String
 
   skillRequirements     JobRequirement[]
   educationRequirements JobEducationRequirement[]
@@ -262,7 +262,7 @@ model ProfileSkill {
 
 // ตารางเชื่อมระหว่าง JobPost และ Skill (ประกาศงานต้องการทักษะอะไรบ้าง)
 model JobRequirement {
-  jobPost   JobPost @relation(fields: [jobPostId], references: [id])
+  jobPost   JobPost @relation(fields: [jobPostId], references: [id], onDelete: Cascade)
   jobPostId String
   skill     Skill   @relation(fields: [skillId], references: [id])
   skillId   String
@@ -276,7 +276,7 @@ model JobEducationRequirement {
   fieldOfStudy String?
   isOptional   Boolean @default(false)
 
-  jobPost       JobPost     @relation(fields: [jobPostId], references: [id])
+  jobPost       JobPost     @relation(fields: [jobPostId], references: [id], onDelete: Cascade)
   jobPostId     String
   degreeLevel   DegreeLevel @relation(fields: [degreeLevelId], references: [id])
   degreeLevelId String

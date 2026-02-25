@@ -51,7 +51,7 @@ export class CompaniesController {
     return this.companiesService.findAll();
   }
 
-  @Get('my')
+  @Get('me')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.EMPLOYER)
   @ApiBearerAuth()
@@ -66,7 +66,7 @@ export class CompaniesController {
     return this.companiesService.findOne(id);
   }
 
-  @Patch('my')
+  @Patch('me')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.EMPLOYER)
   @ApiBearerAuth()

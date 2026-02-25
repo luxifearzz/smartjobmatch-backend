@@ -7,6 +7,7 @@ import { RolesGuard } from 'src/auth/guards/roles.guard';
 import { UsersService } from './users.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UserJwtDto } from 'src/auth/dto/user-jwt.dto';
+import { OptionalJwtAuthGuard } from 'src/auth/guards/optional-jwt-auth.guard';
 
 @ApiTags('users')
 @ApiBearerAuth()
@@ -21,6 +22,12 @@ export class UsersController {
     return this.usersService.findAll();
   }
 
+  @Get('me')
+  @UseGuards(JwtAuthGuard)
+  getMyDetails(@Req() req: Request & { user: UserJwtDto }) {
+    return this.usersService.getUserDetailsById(req.user.sub);
+  }
+
   @Patch()
   @UseGuards(JwtAuthGuard)
   update(
@@ -28,5 +35,11 @@ export class UsersController {
     @Body() updateUserDto: UpdateUserDto,
   ) {
     return this.usersService.update(req.user.sub, updateUserDto);
+  }
+
+  @Get('me/bookmarked-and-applied-count')
+  @UseGuards(OptionalJwtAuthGuard)
+  getMyBookmarkedAndAppliedCount(@Req() req: Request & { user?: UserJwtDto }) {
+    return this.usersService.getBookmarkedAndAppliedCount(req.user?.sub);
   }
 }

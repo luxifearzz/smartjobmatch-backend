@@ -43,7 +43,7 @@ export class ApplicationsController {
     return this.applicationsService.create(req.user.sub, createApplicationDto);
   }
 
-  @Get('my-applications')
+  @Get('mine')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.APPLICANT)
   @ApiBearerAuth()

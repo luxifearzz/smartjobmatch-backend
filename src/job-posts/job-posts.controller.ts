@@ -1,30 +1,31 @@
 import {
-  Controller,
-  Get,
-  Post,
   Body,
-  Patch,
-  Param,
+  Controller,
   Delete,
-  UseGuards,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
   Req,
+  UseGuards,
 } from '@nestjs/common';
-import { JobPostsService } from './job-posts.service';
-import { CreateJobPostDto } from './dto/create-job-post.dto';
-import { UpdateJobPostDto } from './dto/update-job-post.dto';
 import {
   ApiBearerAuth,
   ApiOperation,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { UserRole } from '@prisma/client';
+import { Request } from 'express';
+import { Roles } from 'src/auth/decorators/roles.decorator';
+import { UserJwtDto } from 'src/auth/dto/user-jwt.dto';
 import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from 'src/auth/guards/optional-jwt-auth.guard';
 import { RolesGuard } from 'src/auth/guards/roles.guard';
-import { Roles } from 'src/auth/decorators/roles.decorator';
-import { UserRole } from '@prisma/client';
-import { UserJwtDto } from 'src/auth/dto/user-jwt.dto';
-import { Request } from 'express';
+import { CreateJobPostDto } from './dto/create-job-post.dto';
+import { UpdateJobPostDto } from './dto/update-job-post.dto';
+import { JobPostsService } from './job-posts.service';
 
 @ApiTags('job-posts')
 @Controller('job-posts')
@@ -60,8 +61,11 @@ export class JobPostsController {
 
   @Get()
   @UseGuards(OptionalJwtAuthGuard)
-  findAll(@Req() req: Request & { user?: UserJwtDto }) {
-    return this.jobPostsService.findAll(req.user?.sub);
+  findAll(
+    @Req() req: Request & { user?: UserJwtDto },
+    @Query('query') query?: string,
+  ) {
+    return this.jobPostsService.findAll(req.user?.sub, query);
   }
 
   @Get('my-company')
@@ -71,6 +75,18 @@ export class JobPostsController {
   @ApiOperation({ summary: 'ดึงประกาศงานทั้งหมดของบริษัทของฉัน' })
   getMyCompanyJobPosts(@Req() req: Request & { user: UserJwtDto }) {
     return this.jobPostsService.getMyCompanyJobPosts(req.user.sub);
+  }
+
+  @Get('/aiMatchAnalysis')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.APPLICANT)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: '' })
+  analyzeJobMatching(
+    @Req() req: Request & { user: UserJwtDto },
+    @Query('jobId') jobId: string,
+  ) {
+    return this.jobPostsService.aiAnalyzeJobPost(req.user.sub, jobId);
   }
 
   @Get(':id/applications')
