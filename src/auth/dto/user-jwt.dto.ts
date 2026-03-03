@@ -7,25 +7,25 @@ import { IsEmail, IsNotEmpty } from 'class-validator';
 export class UserJwtDto {
   @Expose()
   @ApiProperty({
-    description: 'รหัสประจำตัวผู้ใช้ (UUID)',
+    description: 'Unique identifier for the user (UUID)',
     example: 'a1b2c3d4-e5f6-7890-1234-56789abcdef0',
   })
-  readonly sub: string;
+  readonly sub!: string;
 
   @Expose()
   @ApiProperty({
-    description: 'อีเมลของผู้ใช้สำหรับเข้าสู่ระบบ',
+    description: 'Email address for user login',
     example: 'user@example.com',
   })
-  @IsEmail({}, { message: 'กรุณาใส่อีเมลที่ถูกต้อง' })
-  @IsNotEmpty({ message: 'อีเมลห้ามว่าง' })
-  readonly email: string;
+  @IsEmail({}, { message: 'Please enter a valid email address' })
+  @IsNotEmpty({ message: 'Email address is required' })
+  readonly email!: string;
 
   @Expose()
   @ApiProperty({
-    description: 'บทบาทของผู้ใช้งาน',
+    description: 'User role',
     example: 'APPLICANT',
     enum: UserRole,
   })
-  readonly role: string;
+  readonly role!: string;
 }

@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { AiService } from 'src/ai/ai.service';
 import { PrismaService } from 'src/prisma/prisma.service';
-import { SchemaProperty } from 'src/types/geminiSchema';
-import { CandidateDataDto } from './dto/candidate-data.dto';
-import { CandidateAiResponse } from './dto/candidate-ai-response.dto';
 import { SnapshotsService } from 'src/snapshots/snapshots.service';
-import { Prisma, Profile } from '@prisma/client';
+import { SchemaProperty } from 'src/types/geminiSchema';
+import { CandidateAiResponse } from './dto/candidate-ai-response.dto';
+import { CandidateDataDto } from './dto/candidate-data.dto';
 
 @Injectable()
 export class CandidateRecommendationsService {
@@ -131,7 +131,8 @@ export class CandidateRecommendationsService {
           select: {
             jobTitle: true,
             companyName: true,
-            description: true,
+            summary: true,
+            descriptions: true,
           },
         },
         educations: {
@@ -230,6 +231,7 @@ export class CandidateRecommendationsService {
       where: {
         jobPostId: jobId,
         resumeUrlUsed: {
+          // ? TODO: consider filter by other method (ex. last update datetime)
           in: candidate.map((c) => c.resumeUrl!),
         },
       },

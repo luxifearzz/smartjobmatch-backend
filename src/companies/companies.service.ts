@@ -34,7 +34,9 @@ export class CompaniesService {
     }
 
     if (user.companyId) {
-      throw new ConflictException('คุณมีบริษัทอยู่แล้ว ไม่สามารถสร้างใหม่ได้');
+      throw new ConflictException(
+        'You already have a company and cannot create a new one.',
+      );
     }
 
     // ใช้ Transaction เพื่อให้แน่ใจว่าถ้าขั้นตอนใดล้มเหลว จะ Rollback ทั้งหมด
@@ -69,7 +71,7 @@ export class CompaniesService {
       where: { id },
     });
     if (!company) {
-      throw new NotFoundException('ไม่พบบริษัทนี้');
+      throw new NotFoundException('Company not found.');
     }
     return company;
   }
@@ -116,7 +118,7 @@ export class CompaniesService {
     }
 
     if (!user.companyId || !user.company) {
-      throw new NotFoundException('คุณยังไม่มีข้อมูลบริษัท');
+      throw new NotFoundException('You do not have a company.');
     }
 
     return user.company;
@@ -135,7 +137,7 @@ export class CompaniesService {
     }
 
     if (!user.companyId) {
-      throw new ForbiddenException('คุณไม่มีบริษัทให้อัปเดต');
+      throw new ForbiddenException('You must be part of a company.');
     }
 
     return this.prisma.company.update({
@@ -162,7 +164,7 @@ export class CompaniesService {
 
     if (!currentUser.companyId) {
       throw new ForbiddenException(
-        'คุณต้องอยู่ในบริษัทก่อนจึงจะสามารถเพิ่มผู้ใช้อื่นได้',
+        'You must be part of a company to add users.',
       );
     }
 
@@ -170,17 +172,16 @@ export class CompaniesService {
     const targetUser = await this.prisma.user.findUnique({
       where: { email: addUserToCompanyDto.email },
     });
-
     if (!targetUser) {
-      throw new NotFoundException('ไม่พบผู้ใช้ที่ต้องการเพิ่ม');
+      throw new NotFoundException('Target user not found.');
     }
 
     // 3. ตรวจสอบว่าผู้ใช้ที่ต้องการเพิ่มอยู่ในบริษัทอื่นอยู่แล้วหรือไม่
     if (targetUser.companyId) {
       if (targetUser.companyId === currentUser.companyId) {
-        throw new ConflictException('ผู้ใช้นี้อยู่ในบริษัทของคุณอยู่แล้ว');
+        throw new ConflictException('Target user is already in your company.');
       }
-      throw new ConflictException('ผู้ใช้นี้อยู่ในบริษัทอื่นอยู่แล้ว');
+      throw new ConflictException('Target user is already in another company.');
     }
 
     // 4. เพิ่มผู้ใช้เข้าไปในบริษัทเดียวกัน
@@ -191,7 +192,7 @@ export class CompaniesService {
   }
 
   /**
-   * ลบบริษัท (สำหรับ Admin เท่านั้น)
+   * Delete a company (for Admin only)
    */
   async remove(id: string) {
     // (หมายเหตุ: อาจต้องเพิ่ม Logic การจัดการ User และ JobPost ที่ผูกอยู่ก่อนลบ)
@@ -200,7 +201,7 @@ export class CompaniesService {
         where: { id },
       });
     } catch (_) {
-      throw new NotFoundException('ไม่พบบริษัทที่จะลบ');
+      throw new NotFoundException('Company not found.');
     }
   }
 }

@@ -4,7 +4,8 @@ export class CandidateDataDto {
   resumeText!: string | null;
   resumeUrl!: string | null;
   experiences!: {
-    description: string | null;
+    summary: string | null;
+    descriptions: string[];
     jobTitle: string;
     companyName: string | null;
   }[];

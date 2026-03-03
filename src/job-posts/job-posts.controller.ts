@@ -37,20 +37,20 @@ export class JobPostsController {
   @Roles(UserRole.EMPLOYER, UserRole.ADMIN)
   @ApiBearerAuth()
   @ApiOperation({
-    summary: 'สร้างประกาศงานใหม่ (สำหรับ Employer/Admin ที่อยู่ในบริษัท)',
+    summary: 'Create a new job post (for logged-in employers/admins)',
   })
   @ApiResponse({
     status: 201,
-    description: 'สร้างประกาศงานสำเร็จ',
+    description: 'Successfully created a new job post',
   })
   @ApiResponse({
     status: 403,
-    description: 'คุณต้องอยู่ในบริษัทก่อนจึงจะสามารถสร้างประกาศงานได้',
+    description: 'You need to log in to create a new job post',
   })
   @ApiResponse({
     status: 404,
     description:
-      'ไม่พบข้อมูลที่ระบุ (location, employmentType, experienceLevel, category, หรือ skill)',
+      'Cannot find the specified location, employment type, experience level, category, or skill',
   })
   create(
     @Req() req: Request & { user: UserJwtDto },
@@ -72,7 +72,7 @@ export class JobPostsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.EMPLOYER, UserRole.ADMIN)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'ดึงประกาศงานทั้งหมดของบริษัทของฉัน' })
+  @ApiOperation({ summary: 'Get all job posts for my company' })
   getMyCompanyJobPosts(@Req() req: Request & { user: UserJwtDto }) {
     return this.jobPostsService.getMyCompanyJobPosts(req.user.sub);
   }
@@ -81,7 +81,7 @@ export class JobPostsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.APPLICANT)
   @ApiBearerAuth()
-  @ApiOperation({ summary: '' })
+  @ApiOperation({ summary: 'Analyze job post for matching AI results' })
   analyzeJobMatching(
     @Req() req: Request & { user: UserJwtDto },
     @Query('jobId') jobId: string,
@@ -93,7 +93,7 @@ export class JobPostsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.EMPLOYER, UserRole.ADMIN)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'ดึงรายชื่อผู้สมัครงานของประกาศงาน' })
+  @ApiOperation({ summary: 'Get all applications for a job post' })
   getApplications(
     @Req() req: Request & { user: UserJwtDto },
     @Param('id') id: string,
@@ -104,7 +104,7 @@ export class JobPostsController {
   @Get(':id')
   @UseGuards(OptionalJwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'ดึงข้อมูลประกาศงานด้วย ID' })
+  @ApiOperation({ summary: 'Get a job post by ID' })
   findOne(
     @Param('id') id: string,
     @Req() req: Request & { user?: UserJwtDto },
@@ -118,7 +118,7 @@ export class JobPostsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.EMPLOYER, UserRole.ADMIN)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'อัปเดตประกาศงาน' })
+  @ApiOperation({ summary: 'Update a job post' })
   update(
     @Req() req: Request & { user: UserJwtDto },
     @Param('id') id: string,
@@ -131,7 +131,7 @@ export class JobPostsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.EMPLOYER, UserRole.ADMIN)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'ลบประกาศงาน' })
+  @ApiOperation({ summary: 'Delete a job post' })
   remove(@Req() req: Request & { user: UserJwtDto }, @Param('id') id: string) {
     return this.jobPostsService.remove(req.user.sub, id);
   }

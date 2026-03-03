@@ -16,7 +16,7 @@ import { ResumeDto } from './dto/resume.dto';
 import { CategoriesService } from 'src/categories/categories.service';
 import { AiAnalysisResultsService } from 'src/ai-analysis-results/ai-analysis-results.service';
 import { CreateAiAnalysisResultDto } from 'src/ai-analysis-results/dto/create-ai-analysis-result.dto';
-import { AiAnalysisResult } from '@prisma/client';
+import { AiAnalysisResult, Month } from '@prisma/client';
 
 @Injectable()
 export class AiService implements OnModuleInit {
@@ -96,7 +96,7 @@ export class AiService implements OnModuleInit {
       1. Personal information (User table): First name, last name, phone number
       2. Profile summary (Profile table): Summary of experience and key skills
       3. Work experience (Experience table): Job title, company, description, start date, end date (if available). not include personal project
-      4. Education (Education table): University, field of study, graduation year, degree level (e.g., Bachelor's, Master's, Doctorate), degree name (e.g., Bachelor's of Science).
+      4. Education (Education table): University, field of study, start month, start year, graduation month, graduation year, degree level, gpa (e.g., Bachelor's, Master's, Doctorate), degree name (e.g., Bachelor's of Science).
       5. Skills: List all skills found (e.g., Programming, English, Leadership)
       6. Categories: Suggest relevant job categories for this applicant based on the resume content as array of strings (e.g., ["Software Development", "Data Science", "Marketing"])
       
@@ -161,10 +161,17 @@ export class AiService implements OnModuleInit {
                 type: 'string',
                 description: 'Company name',
               },
-              description: {
+              summary: {
                 type: 'string',
                 description:
-                  'Job description, responsibilities, and key achievements',
+                  'Job short description, responsibilities, and key achievements',
+              },
+              descriptions: {
+                type: 'array',
+                description: 'List of job descriptions',
+                items: {
+                  type: 'string',
+                },
               },
               startDate: {
                 type: 'string',
@@ -195,6 +202,20 @@ export class AiService implements OnModuleInit {
                 type: 'string',
                 description: 'Field of study',
               },
+              startMonth: {
+                type: 'string',
+                description: 'Education start month',
+                enum: [...Object.values(Month), 'null'],
+              },
+              startYear: {
+                type: 'number',
+                description: 'Start year (CE)',
+              },
+              graduationMonth: {
+                type: 'string',
+                description: 'Graduation month',
+                enum: [...Object.values(Month)],
+              },
               graduationYear: {
                 type: 'number',
                 description: 'Graduation year (CE)',
@@ -208,6 +229,10 @@ export class AiService implements OnModuleInit {
                 type: 'string',
                 description:
                   'Degree Name (e.g., "Bachelor\'s of Science", "Master of Business Administration"',
+              },
+              gpa: {
+                type: 'number',
+                description: 'GPA',
               },
             },
             required: ['university', 'degreeLevel', 'degreeName'],
@@ -401,7 +426,8 @@ export class AiService implements OnModuleInit {
     const expSnapshotted = exps.map((exp) => ({
       jobTitle: exp.jobTitle,
       companyName: exp.companyName,
-      description: exp.description,
+      summary: exp.summary,
+      descriptions: exp.descriptions,
       startDate: exp.startDate,
       endDate: exp.endDate,
     }));
@@ -573,7 +599,8 @@ export class AiService implements OnModuleInit {
     const expSnapshotted = exp.map((exp) => ({
       jobTitle: exp.jobTitle,
       companyName: exp.companyName,
-      description: exp.description,
+      summary: exp.summary,
+      descriptions: exp.descriptions,
       startDate: exp.startDate,
       endDate: exp.endDate,
     }));

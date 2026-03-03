@@ -22,7 +22,8 @@ class LocationDto {
 
 export class CreateJobEducationRequirementDto {
   @ApiPropertyOptional({
-    description: 'ID ของระดับการศึกษา (ถ้าไม่ระบุจะใช้ degreeLevel แทน)',
+    description:
+      'ID of the degree level (if not specified, will use degreeLevel)',
     example: 'uuid-degree-level-id',
   })
   @IsOptional()
@@ -30,7 +31,8 @@ export class CreateJobEducationRequirementDto {
   degreeLevelId?: string;
 
   @ApiPropertyOptional({
-    description: 'ชื่อระดับการศึกษา (จะสร้างใหม่ถ้ายังไม่มีในระบบ)',
+    description:
+      'Name of the degree level (if not specified, will create a new one)',
     example: 'Bachelor Degree',
   })
   @IsOptional()
@@ -38,7 +40,7 @@ export class CreateJobEducationRequirementDto {
   degreeLevel?: string;
 
   @ApiPropertyOptional({
-    description: 'สาขาวิชาที่ต้องการ',
+    description: 'Field of study',
     example: 'Computer Engineering',
   })
   @IsOptional()
@@ -46,7 +48,7 @@ export class CreateJobEducationRequirementDto {
   fieldOfStudy?: string;
 
   @ApiPropertyOptional({
-    description: 'เป็นเงื่อนไขทางเลือกหรือไม่ (Optional)',
+    description: 'Whether it is an optional requirement (Optional)',
     default: false,
   })
   @IsOptional()
@@ -56,50 +58,51 @@ export class CreateJobEducationRequirementDto {
 
 export class CreateJobPostDto {
   @ApiProperty({
-    description: 'ชื่อตำแหน่งงาน',
+    description: 'Job title',
     example: 'Senior Software Engineer',
   })
-  @IsNotEmpty({ message: 'ชื่อตำแหน่งงานห้ามว่าง' })
+  @IsNotEmpty({ message: 'Job title is required' })
   @IsString()
   title!: string;
 
   @ApiProperty({
-    description: 'รายละเอียดงาน',
-    example: 'เรากำลังมองหานักพัฒนาซอฟต์แวร์ที่มีประสบการณ์...',
+    description: 'Job description',
+    example:
+      'We are looking for a senior software engineer with experience in Node.js and TypeScript...',
   })
-  @IsNotEmpty({ message: 'รายละเอียดงานห้ามว่าง' })
+  @IsNotEmpty({ message: 'Job description is required' })
   @IsString()
   description!: string;
 
   @ApiProperty({
-    description: 'รูปแบบการทำงาน',
+    description: 'Workplace type',
     enum: WorkplaceType,
     example: WorkplaceType.REMOTE,
   })
-  @IsNotEmpty({ message: 'รูปแบบการทำงานห้ามว่าง' })
+  @IsNotEmpty({ message: 'Workplace type is required' })
   @IsEnum(WorkplaceType)
   workplaceType!: WorkplaceType;
 
   @ApiPropertyOptional({
-    description: 'เงินเดือนขั้นต่ำ',
+    description: 'Minimum salary',
     example: 50000,
   })
   @IsOptional()
   @IsNumber()
-  @Min(0, { message: 'เงินเดือนขั้นต่ำต้องมากกว่าหรือเท่ากับ 0' })
+  @Min(0, { message: 'Minimum salary must be greater than or equal to 0' })
   salaryMin?: number;
 
   @ApiPropertyOptional({
-    description: 'เงินเดือนสูงสุด',
+    description: 'Maximum salary',
     example: 100000,
   })
   @IsOptional()
   @IsNumber()
-  @Min(0, { message: 'เงินเดือนสูงสุดต้องมากกว่าหรือเท่ากับ 0' })
+  @Min(0, { message: 'Maximum salary must be greater than or equal to 0' })
   salaryMax?: number;
 
   @ApiPropertyOptional({
-    description: 'สกุลเงิน',
+    description: 'Currency',
     example: 'THB',
   })
   @IsOptional()
@@ -107,7 +110,7 @@ export class CreateJobPostDto {
   currency?: string;
 
   @ApiPropertyOptional({
-    description: 'สถานะการเปิดรับสมัคร',
+    description: 'Whether the job is active',
     example: true,
     default: true,
   })
@@ -116,7 +119,8 @@ export class CreateJobPostDto {
   isActive?: boolean;
 
   @ApiPropertyOptional({
-    description: 'ID ของสถานที่ (ถ้าไม่ระบุจะใช้ location object แทน)',
+    description:
+      'Location ID (if not specified, will use location object instead)',
     example: 'uuid-location-id',
   })
   @IsOptional()
@@ -124,7 +128,8 @@ export class CreateJobPostDto {
   locationId?: string;
 
   @ApiPropertyOptional({
-    description: 'ข้อมูลสถานที่ (จะสร้างใหม่ถ้ายังไม่มี)',
+    description:
+      'Location object (will create a new location if not specified)',
     example: { city: 'Bangkok', province: 'Bangkok', country: 'Thailand' },
   })
   @IsOptional()
@@ -133,7 +138,8 @@ export class CreateJobPostDto {
   location?: LocationDto;
 
   @ApiPropertyOptional({
-    description: 'ID ของประเภทการจ้างงาน (ถ้าไม่ระบุจะใช้ employmentType แทน)',
+    description:
+      'Employment type ID (if not specified, will use employmentType instead)',
     example: 'uuid-employment-type-id',
   })
   @IsOptional()
@@ -141,7 +147,8 @@ export class CreateJobPostDto {
   employmentTypeId?: string;
 
   @ApiPropertyOptional({
-    description: 'ชื่อประเภทการจ้างงาน (จะสร้างใหม่ถ้ายังไม่มี)',
+    description:
+      'Employment type (will create a new employment type if not specified)',
     example: 'Full-time',
   })
   @IsOptional()
@@ -149,7 +156,8 @@ export class CreateJobPostDto {
   employmentType?: string;
 
   @ApiPropertyOptional({
-    description: 'ID ของระดับประสบการณ์ (ถ้าไม่ระบุจะใช้ experienceLevel แทน)',
+    description:
+      'Experience level ID (if not specified, will use experienceLevel instead)',
     example: 'uuid-experience-level-id',
   })
   @IsOptional()
@@ -157,7 +165,8 @@ export class CreateJobPostDto {
   experienceLevelId?: string;
 
   @ApiPropertyOptional({
-    description: 'ชื่อระดับประสบการณ์ (จะสร้างใหม่ถ้ายังไม่มี)',
+    description:
+      'Experience level (will create a new experience level if not specified)',
     example: 'Senior',
   })
   @IsOptional()
@@ -165,48 +174,49 @@ export class CreateJobPostDto {
   experienceLevel?: string;
 
   @ApiPropertyOptional({
-    description: 'ชื่อหมวดหมู่งาน (จะสร้างใหม่ถ้ายังไม่มี)',
+    description: 'Job category',
     example: 'Software Development',
   })
-  @IsNotEmpty({ message: 'หมวดหมู่งานห้ามว่าง' })
+  @IsNotEmpty({ message: 'Job category is required' })
   @IsString()
   category!: string;
 
   @ApiPropertyOptional({
     description:
-      'Weight สำหรับทักษะ (เปอร์เซ็นต์, รวมกับ educationWeight และ experienceWeight ต้องเท่ากับ 100)',
+      'Weight for skills (percentage, will be combined with educationWeight and experienceWeight)',
     example: 40,
     default: 34,
   })
   @IsOptional()
   @IsNumber()
-  @Min(0, { message: 'Weight ต้องมากกว่าหรือเท่ากับ 0' })
+  @Min(0, { message: 'Weight must be greater than or equal to 0' })
   skillWeight?: number;
 
   @ApiPropertyOptional({
     description:
-      'Weight สำหรับการศึกษา (เปอร์เซ็นต์, รวมกับ skillWeight และ experienceWeight ต้องเท่ากับ 100)',
+      'Weight for education (percentage, will be combined with skillWeight and experienceWeight)',
     example: 30,
     default: 33,
   })
   @IsOptional()
   @IsNumber()
-  @Min(0, { message: 'Weight ต้องมากกว่าหรือเท่ากับ 0' })
+  @Min(0, { message: 'Weight must be greater than or equal to 0' })
   educationWeight?: number;
 
   @ApiPropertyOptional({
     description:
-      'Weight สำหรับประสบการณ์ (เปอร์เซ็นต์, รวมกับ skillWeight และ educationWeight ต้องเท่ากับ 100)',
+      'Weight for experience (percentage, will be combined with skillWeight and educationWeight)',
     example: 30,
     default: 33,
   })
   @IsOptional()
   @IsNumber()
-  @Min(0, { message: 'Weight ต้องมากกว่าหรือเท่ากับ 0' })
+  @Min(0, { message: 'Weight must be greater than or equal to 0' })
   experienceWeight?: number;
 
   @ApiPropertyOptional({
-    description: 'รายการ ID ของทักษะที่ต้องการ (ถ้าไม่ระบุจะใช้ skills แทน)',
+    description:
+      'List of skill IDs (if not specified, will use skills instead)',
     example: ['skill-id-1', 'skill-id-2'],
     type: [String],
   })
@@ -216,7 +226,8 @@ export class CreateJobPostDto {
   skillIds?: string[];
 
   @ApiPropertyOptional({
-    description: 'รายการชื่อทักษะที่ต้องการ (จะสร้างใหม่ถ้ายังไม่มี)',
+    description:
+      'List of skill names (will create a new skill if not specified)',
     example: ['JavaScript', 'TypeScript', 'Node.js'],
     type: [String],
   })
@@ -226,7 +237,7 @@ export class CreateJobPostDto {
   skills?: string[];
 
   @ApiPropertyOptional({
-    description: 'รายการเงื่อนไขด้านการศึกษาที่ต้องการ',
+    description: 'List of education requirements',
     type: [CreateJobEducationRequirementDto],
   })
   @IsOptional()

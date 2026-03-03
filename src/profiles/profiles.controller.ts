@@ -135,18 +135,28 @@ export class ProfilesController {
     return this.profilesService.findMy(req.user.sub);
   }
 
-  @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.profilesService.findOne(id);
+  @Patch()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.APPLICANT)
+  update(
+    @Req() req: Request & { user: UserJwtDto },
+    @Body() updateProfileDto: UpdateProfileDto,
+  ) {
+    return this.profilesService.update(req.user.sub, updateProfileDto);
   }
 
-  @Patch(':id')
-  update(@Param('id') id: string, @Body() updateProfileDto: UpdateProfileDto) {
-    return this.profilesService.update(id, updateProfileDto);
-  }
+  // @Get(':id')
+  // findOne(@Param('id') id: string) {
+  //   return this.profilesService.findOne(id);
+  // }
 
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.profilesService.remove(id);
-  }
+  // @Patch(':id')
+  // update(@Param('id') id: string, @Body() updateProfileDto: UpdateProfileDto) {
+  //   return this.profilesService.update(id, updateProfileDto);
+  // }
+
+  // @Delete(':id')
+  // remove(@Param('id') id: string) {
+  //   return this.profilesService.remove(id);
+  // }
 }

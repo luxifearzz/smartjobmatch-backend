@@ -23,7 +23,7 @@ export class AuthService {
 
     const existingUser = await this.userService.getUserDetailsByEmail(email);
     if (existingUser) {
-      throw new ConflictException('อีเมลนี้ถูกใช้งานแล้ว');
+      throw new ConflictException('Email already exists.');
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -51,7 +51,7 @@ export class AuthService {
     const accessToken = await this.jwtService.signAsync(payload);
 
     return {
-      message: 'เข้าสู่ระบบสำเร็จ',
+      message: 'Login successful',
       accessToken,
     };
   }

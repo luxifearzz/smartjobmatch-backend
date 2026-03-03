@@ -1,3 +1,3 @@
 export class DegreeLevelDto {
-  readonly name: string;
+  readonly name!: string;
 }

@@ -35,9 +35,12 @@ export class CompaniesController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.EMPLOYER, UserRole.ADMIN)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'สร้างโปรไฟล์บริษัท (สำหรับ Employer/Admin)' })
-  @ApiResponse({ status: 201, description: 'สร้างบริษัทสำเร็จ' })
-  @ApiResponse({ status: 409, description: 'ผู้ใช้นี้มีบริษัทอยู่แล้ว' })
+  @ApiOperation({ summary: 'Create a company (for Employer/Admin)' })
+  @ApiResponse({ status: 201, description: 'Create company successfully' })
+  @ApiResponse({
+    status: 409,
+    description: 'Company with the same name already exists',
+  })
   create(
     @Req() req: Request & { user: UserJwtDto },
     @Body() createCompanyDto: CreateCompanyDto,
@@ -46,7 +49,7 @@ export class CompaniesController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'ดึงข้อมูลบริษัททั้งหมด (Public)' })
+  @ApiOperation({ summary: 'Get all companies (Public)' })
   findAll() {
     return this.companiesService.findAll();
   }
@@ -55,13 +58,13 @@ export class CompaniesController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.EMPLOYER)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'ดึงข้อมูลบริษัทของฉัน' })
+  @ApiOperation({ summary: 'Get my company' })
   findMyCompany(@Req() req: Request & { user: UserJwtDto }) {
     return this.companiesService.findMyCompany(req.user.sub);
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'ดึงข้อมูลบริษัทด้วย ID (Public)' })
+  @ApiOperation({ summary: 'Get company by ID (Public)' })
   findOne(@Param('id') id: string) {
     return this.companiesService.findOne(id);
   }
@@ -70,7 +73,7 @@ export class CompaniesController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.EMPLOYER)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'อัปเดตข้อมูลบริษัทของฉัน' })
+  @ApiOperation({ summary: 'Update my company' })
   updateMyCompany(
     @Req() req: Request & { user: UserJwtDto },
     @Body() updateCompanyDto: UpdateCompanyDto,
@@ -85,19 +88,22 @@ export class CompaniesController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.EMPLOYER)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'เพิ่มผู้ใช้อื่นเข้าไปในบริษัท' })
+  @ApiOperation({ summary: 'Add user to company' })
   @ApiResponse({
     status: 201,
-    description: 'เพิ่มผู้ใช้เข้าไปในบริษัทสำเร็จ',
+    description: 'Add user to company successfully',
   })
   @ApiResponse({
     status: 403,
-    description: 'คุณต้องอยู่ในบริษัทก่อนจึงจะสามารถเพิ่มผู้ใช้อื่นได้',
+    description: 'You must be in the company to add users',
   })
-  @ApiResponse({ status: 404, description: 'ไม่พบผู้ใช้ที่ต้องการเพิ่ม' })
+  @ApiResponse({
+    status: 404,
+    description: 'User not found',
+  })
   @ApiResponse({
     status: 409,
-    description: 'ผู้ใช้นี้อยู่ในบริษัทอยู่แล้ว',
+    description: 'User is already in the company',
   })
   addUserToCompany(
     @Req() req: Request & { user: UserJwtDto },
@@ -113,7 +119,7 @@ export class CompaniesController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.EMPLOYER)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'ลบบริษัท (สำหรับ Admin เท่านั้น)' })
+  @ApiOperation({ summary: 'Delete company (for Admin only)' })
   remove(@Param('id') id: string) {
     return this.companiesService.remove(id);
   }

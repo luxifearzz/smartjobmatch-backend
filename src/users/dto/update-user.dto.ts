@@ -9,8 +9,8 @@ import {
 
 export class UpdateUserDto {
   @ApiPropertyOptional({
-    description: 'ชื่อจริงของผู้ใช้',
-    example: 'สมชาย',
+    description: 'First name of the user',
+    example: 'Somchai',
   })
   @IsOptional()
   @IsString()
@@ -18,8 +18,8 @@ export class UpdateUserDto {
   firstName?: string;
 
   @ApiPropertyOptional({
-    description: 'นามสกุลของผู้ใช้',
-    example: 'ใจดี',
+    description: 'Last name of the user',
+    example: 'Jaidi',
   })
   @IsOptional()
   @IsString()
@@ -27,20 +27,20 @@ export class UpdateUserDto {
   lastName?: string;
 
   @ApiPropertyOptional({
-    description: 'URL ของรูปโปรไฟล์',
+    description: 'URL of the profile picture',
     example: 'https://example.com/profile.jpg',
   })
   @IsOptional()
-  @IsUrl({}, { message: 'กรุณาใส่ URL ที่ถูกต้อง' })
+  @IsUrl({}, { message: 'Please enter a valid URL' })
   profilePictureUrl?: string;
 
   @ApiPropertyOptional({
-    description: 'เบอร์โทรศัพท์ (รูปแบบประเทศไทย)',
+    description: 'Phone number of the user (in Thailand format)',
     example: '0812345678',
   })
   @IsOptional()
   @IsPhoneNumber('TH', {
-    message: 'กรุณากรอกเบอร์โทรศัพท์ของประเทศไทยที่ถูกต้อง',
+    message: 'Please enter a valid Thailand phone number',
   })
   phone?: string;
 }

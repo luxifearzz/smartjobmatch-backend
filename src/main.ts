@@ -20,13 +20,15 @@ async function bootstrap() {
 
   SwaggerModule.setup('api/v1', app, document);
 
-  app.setGlobalPrefix('api/v1');
+  app.setGlobalPrefix('api/v1', {
+    exclude: ['uploads/(.*)'],
+  });
 
   app.useGlobalPipes(new ValidationPipe());
   app.enableShutdownHooks();
 
   // 2. ตั้งค่าให้โฟลเดอร์ 'uploads' ทำหน้าที่เป็น Static Directory
-  app.useStaticAssets(join(__dirname, '..', 'uploads'), {
+  app.useStaticAssets(join(process.cwd(), 'uploads'), {
     prefix: '/uploads/', // กำหนด prefix เพื่อให้ URL ดูเป็นระเบียบ
   });
 

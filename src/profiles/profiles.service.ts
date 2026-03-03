@@ -131,7 +131,8 @@ export class ProfilesService {
           .map((exp) => ({
             jobTitle: exp.jobTitle,
             companyName: exp.companyName,
-            description: exp.description,
+            summary: exp.summary,
+            descriptions: exp.descriptions,
             startDate: parseDate(exp.startDate),
             endDate: parseDate(exp.endDate),
             profileId: profile.id,
@@ -167,8 +168,12 @@ export class ProfilesService {
                 data: {
                   university: edu.university,
                   fieldOfStudy: edu.fieldOfStudy,
+                  startMonth: edu.startMonth,
+                  startYear: edu.startYear,
+                  graduationMonth: edu.graduationMonth,
                   graduationYear: edu.graduationYear,
                   degreeName: edu.degreeName,
+                  gpa: edu.gpa,
                   degreeLevelId: degreeLevel.id,
                   profileId: profile.id,
                 },
@@ -276,10 +281,10 @@ export class ProfilesService {
     return profile;
   }
 
-  async update(profileId: string, updateProfileDto: UpdateProfileDto) {
+  async update(userId: string, updateProfileDto: UpdateProfileDto) {
     try {
       return await this.prisma.profile.update({
-        where: { id: profileId },
+        where: { userId },
         data: updateProfileDto,
         include: this.profileInclude,
       });

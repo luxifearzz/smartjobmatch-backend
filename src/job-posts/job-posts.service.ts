@@ -232,7 +232,7 @@ export class JobPostsService {
 
     if (!user.companyId) {
       throw new ForbiddenException(
-        'คุณต้องอยู่ในบริษัทก่อนจึงจะสามารถสร้างประกาศงานได้',
+        'You must be part of a company to create job posts.',
       );
     }
 
@@ -267,7 +267,7 @@ export class JobPostsService {
 
               if (!degreeLevelId) {
                 throw new BadRequestException(
-                  'ข้อมูล Degree Level ต้องระบุ id หรือ name อย่างใดอย่างหนึ่ง',
+                  'Degree Level information must be specified by either id or name.',
                 );
               }
 
@@ -395,12 +395,14 @@ export class JobPostsService {
     // 1. หา profileId เฉพาะกรณีที่มี userId ส่งเข้ามา
     // ใช้ select: { id: true } เพื่อลดภาระการดึงข้อมูลที่ไม่จำเป็น
     let profileId: string | undefined;
+    let resumeUrl: string | undefined | null;
     if (userId) {
       const profile = await this.prisma.profile.findUnique({
         where: { userId },
-        select: { id: true },
+        select: { id: true, resumeUrl: true },
       });
       profileId = profile?.id;
+      resumeUrl = profile?.resumeUrl;
     }
 
     return this.prisma.jobPost.findMany({
@@ -458,6 +460,10 @@ export class JobPostsService {
           ? {
               where: {
                 profileId: profileId, // กรองเอาเฉพาะผลของตัวเอง
+                profile: {
+                  // ! TODO: don't show result from older resume url
+                  resumeUrl: resumeUrl,
+                },
               },
               // 💡 ออปชันเสริม: หากคำว่า "เฉพาะคะแนน" หมายถึงไม่ต้องการฟิลด์ strengths, weaknesses ติดไปด้วย
               // ให้ลบบรรทัดบน (เปิด select ปิด include/where เปล่าๆ) และใช้โค้ดด้านล่างนี้แทน:
@@ -539,7 +545,14 @@ export class JobPostsService {
             aiAnalysisResult: {
               select: {
                 aiScore: true,
+                strengths: true,
+                weaknesses: true,
+                reasonForPoints: true,
                 summary: true,
+                resumeUrlUsed: true,
+                snapshottedEducation: true,
+                snapshottedExperience: true,
+                snapshottedSkills: true,
               },
             },
           },
@@ -795,7 +808,7 @@ export class JobPostsService {
 
               if (!degreeLevelId) {
                 throw new BadRequestException(
-                  'ข้อมูล Degree Level ต้องระบุ id หรือ name อย่างใดอย่างหนึ่ง',
+                  'Degree Level information must be specified by either id or name.',
                 );
               }
 

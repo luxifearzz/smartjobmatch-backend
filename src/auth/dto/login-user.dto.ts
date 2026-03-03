@@ -1,20 +1,20 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsNotEmpty, MinLength } from 'class-validator';
+import { IsEmail, IsNotEmpty } from 'class-validator';
 
 export class LoginUserDto {
   @ApiProperty({
-    description: 'อีเมลของผู้ใช้งาน',
+    description: 'Email of the user',
     example: 'user@example.com',
   })
-  @IsEmail({}, { message: 'กรุณาใส่อีเมลที่ถูกต้อง' })
-  @IsNotEmpty({ message: 'อีเมลห้ามว่าง' })
-  email: string;
+  @IsEmail({}, { message: 'Please enter a valid email' })
+  @IsNotEmpty({ message: 'Email is required' })
+  email!: string;
 
   @ApiProperty({
-    description: 'รหัสผ่านสำหรับเข้าสู่ระบบ',
+    description: 'Password of the user',
     example: 'password123',
     format: 'password',
   })
-  @IsNotEmpty({ message: 'รหัสผ่านห้ามว่าง' })
-  password: string;
+  @IsNotEmpty({ message: 'Password is required' })
+  password!: string;
 }

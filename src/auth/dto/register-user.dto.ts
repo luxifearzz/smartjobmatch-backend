@@ -6,31 +6,31 @@ const registerableRoles = [UserRole.APPLICANT, UserRole.EMPLOYER];
 
 export class RegisterUserDto {
   @ApiProperty({
-    description: 'อีเมลของผู้ใช้งาน',
+    description: 'Email of the user',
     example: 'user@example.com',
   })
-  @IsEmail({}, { message: 'กรุณาใส่อีเมลที่ถูกต้อง' })
-  @IsNotEmpty({ message: 'อีเมลห้ามว่าง' })
-  email: string;
+  @IsEmail({}, { message: 'Please enter a valid email' })
+  @IsNotEmpty({ message: 'Email is required' })
+  email!: string;
 
   @ApiProperty({
-    description: 'รหัสผ่านสำหรับเข้าสู่ระบบ (อย่างน้อย 8 ตัวอักษร)',
+    description: 'Password of the user (at least 8 characters)',
     example: 'password123',
     minLength: 8,
     format: 'password',
   })
-  @MinLength(8, { message: 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร' })
-  @IsNotEmpty({ message: 'รหัสผ่านห้ามว่าง' })
-  password: string;
+  @MinLength(8, { message: 'Password must be at least 8 characters' })
+  @IsNotEmpty({ message: 'Password is required' })
+  password!: string;
 
   @ApiProperty({
-    description: 'บทบาทของผู้ใช้ (เฉพาะ APPLICANT หรือ EMPLOYER เท่านั้น)',
+    description: 'Role of the user (must be either APPLICANT or EMPLOYER)',
     enum: registerableRoles,
     example: UserRole.APPLICANT,
   })
   @IsIn(registerableRoles, {
-    message: `บทบาทต้องเป็น ${registerableRoles.join(' หรือ ')} เท่านั้น`,
+    message: `Role must be either ${registerableRoles.join(' or ')} only`,
   })
-  @IsNotEmpty({ message: 'กรุณาระบุบทบาท' })
-  role: UserRole;
+  @IsNotEmpty({ message: 'Role is required' })
+  role!: UserRole;
 }

@@ -3,10 +3,10 @@ import { IsEmail, IsNotEmpty } from 'class-validator';
 
 export class AddUserToCompanyDto {
   @ApiProperty({
-    description: 'อีเมลของผู้ใช้ที่ต้องการเพิ่มเข้าไปในบริษัท',
+    description: 'Email of the user to add to the company',
     example: 'user@example.com',
   })
-  @IsNotEmpty({ message: 'อีเมลห้ามว่าง' })
-  @IsEmail({}, { message: 'กรุณาใส่อีเมลที่ถูกต้อง' })
-  email: string;
+  @IsNotEmpty({ message: 'Email is required' })
+  @IsEmail({}, { message: 'Please enter a valid email address' })
+  email!: string;
 }

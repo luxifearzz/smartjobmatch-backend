@@ -49,6 +49,21 @@ enum NotificationType {
   NEW_JOB_MATCH // สำหรับ Applicant: มีงานใหม่ที่ตรงกับโปรไฟล์คุณ
 }
 
+enum Month {
+  JANUARY
+  FEBRUARY
+  MARCH
+  APRIL
+  MAY
+  JUNE
+  JULY
+  AUGUST
+  SEPTEMBER
+  OCTOBER
+  NOVEMBER
+  DECEMBER
+}
+
 // =============================================
 // 👤 กลุ่ม 1: ผู้ใช้, โปรไฟล์ และบริษัท
 // =============================================
@@ -122,12 +137,13 @@ model Profile {
 
 // ตารางเก็บประวัติการทำงานของผู้สมัคร
 model Experience {
-  id          String    @id @default(uuid())
-  jobTitle    String
-  companyName String?
-  description String?   @db.Text
-  startDate   DateTime? @db.Date
-  endDate     DateTime? @db.Date
+  id           String    @id @default(uuid())
+  jobTitle     String
+  companyName  String?
+  summary      String?   @db.Text
+  descriptions String[]
+  startDate    DateTime? @db.Date
+  endDate      DateTime? @db.Date
 
   profile   Profile @relation(fields: [profileId], references: [id])
   profileId String
@@ -135,11 +151,15 @@ model Experience {
 
 // ตารางเก็บประวัติการศึกษาของผู้สมัคร
 model Education {
-  id             String  @id @default(uuid())
-  university     String
-  fieldOfStudy   String?
-  graduationYear Int?
-  degreeName     String
+  id              String   @id @default(uuid())
+  university      String
+  fieldOfStudy    String?
+  startMonth      Month?
+  startYear       Int?
+  graduationMonth Month?
+  graduationYear  Int?
+  degreeName      String
+  gpa             Decimal? @db.Decimal(4, 2)
 
   profile       Profile     @relation(fields: [profileId], references: [id])
   profileId     String

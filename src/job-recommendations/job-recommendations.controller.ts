@@ -12,7 +12,7 @@ export class JobRecommendationsController {
     private readonly jobRecommendationsService: JobRecommendationsService,
   ) {}
 
-  @Get('recommendations')
+  @Get()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.APPLICANT)
   async getRecommendations(@Req() req: Request & { user: UserJwtDto }) {

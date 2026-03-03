@@ -226,7 +226,7 @@ export class ApplicationsService {
           .map(
             (exp) =>
               `${exp.jobTitle} at ${exp.companyName || 'Unknown'}${
-                exp.description ? ` - ${exp.description}` : ''
+                exp.descriptions ? ` - ${exp.descriptions.join(', ')}` : ''
               }`,
           )
           .join('; ')}`,

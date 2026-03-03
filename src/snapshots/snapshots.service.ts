@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Education, Experience, ProfileSkill, Skill } from '@prisma/client';
+import { Education, Experience, ProfileSkill } from '@prisma/client';
 
 @Injectable()
 export class SnapshotsService {
@@ -19,7 +19,8 @@ export class SnapshotsService {
     return experiences.map((exp) => ({
       jobTitle: exp.jobTitle,
       companyName: exp.companyName,
-      description: exp.description,
+      summary: exp.summary,
+      descriptions: exp.descriptions,
       startDate: exp.startDate,
       endDate: exp.endDate,
     }));
