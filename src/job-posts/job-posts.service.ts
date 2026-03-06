@@ -257,22 +257,21 @@ export class JobPostsService {
 
           return Promise.all(
             createJobPostDto.educationRequirements.map(async (edu) => {
-              const degreeLevelId = await this.resolveLookupByName(
-                tx.degreeLevel,
-                {
-                  id: edu.degreeLevelId,
-                  name: edu.degreeLevel,
+              const degreeLevelId = await this.prisma.degreeLevel.findUnique({
+                where: {
+                  code: edu.degreeLevelCode,
                 },
-              );
+                select: { id: true },
+              });
 
               if (!degreeLevelId) {
                 throw new BadRequestException(
-                  'Degree Level information must be specified by either id or name.',
+                  'Degree Level information must be specified by degree code.',
                 );
               }
 
               return {
-                degreeLevelId,
+                degreeLevelId: degreeLevelId.id,
                 fieldOfStudy: edu.fieldOfStudy,
                 isOptional: edu.isOptional ?? false,
               };
@@ -798,13 +797,12 @@ export class JobPostsService {
 
           return Promise.all(
             dto.educationRequirements.map(async (edu) => {
-              const degreeLevelId = await this.resolveLookupByName(
-                tx.degreeLevel,
-                {
-                  id: edu.degreeLevelId,
-                  name: edu.degreeLevel,
+              const degreeLevelId = await this.prisma.degreeLevel.findUnique({
+                where: {
+                  code: edu.degreeLevelCode,
                 },
-              );
+                select: { id: true },
+              });
 
               if (!degreeLevelId) {
                 throw new BadRequestException(
@@ -813,7 +811,7 @@ export class JobPostsService {
               }
 
               return {
-                degreeLevelId,
+                degreeLevelId: degreeLevelId.id,
                 fieldOfStudy: edu.fieldOfStudy,
                 isOptional: edu.isOptional ?? false,
               };

@@ -23,7 +23,23 @@ export class AuthController {
   @UseGuards(LocalAuthGuard)
   @ApiOperation({ summary: 'Log in a user and get an access token' })
   @ApiBody({ type: LoginUserDto })
-  @ApiResponse({ status: 200, description: 'User successfully logged in.' })
+  @ApiResponse({
+    status: 200,
+    description: 'User successfully logged in.',
+    schema: {
+      type: 'object',
+      properties: {
+        message: {
+          type: 'string',
+          description: 'Success message.',
+        },
+        accessToken: {
+          type: 'string',
+          description: 'Access token for authentication.',
+        },
+      },
+    },
+  })
   @ApiResponse({
     status: 401,
     description: 'Unauthorized. Invalid credentials.',

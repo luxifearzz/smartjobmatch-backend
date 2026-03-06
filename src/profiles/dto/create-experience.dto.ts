@@ -1,9 +1,13 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
+  IsArray,
   IsDateString,
   IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
+  ValidateIf,
 } from 'class-validator';
 
 export class CreateExperienceDto {
@@ -24,35 +28,49 @@ export class CreateExperienceDto {
   @IsString()
   @IsNotEmpty()
   @IsOptional()
-  company?: string;
+  companyName?: string;
 
   @ApiProperty({
-    description: 'Start date of the job (ISO 8601 format : YYYY-MM-DD)',
-    example: '2020-01-01',
-    required: false,
-  })
-  @IsDateString()
-  @IsNotEmpty()
-  @IsOptional()
-  startDate?: string;
-
-  @ApiProperty({
-    description: 'End date of the job (ISO 8601 format : YYYY-MM-DD)',
-    example: '2020-12-31',
-    required: false,
-  })
-  @IsDateString()
-  @IsNotEmpty()
-  @IsOptional()
-  endDate?: Date;
-
-  @ApiProperty({
-    description: 'Job description',
-    example: 'Developed software applications',
+    description: 'Summary of the job',
+    example: 'Developed software applications for clients',
     required: false,
   })
   @IsString()
   @IsNotEmpty()
   @IsOptional()
-  description?: string;
+  summary?: string;
+
+  @ApiProperty({
+    description: 'Array of job descriptions',
+    example: [
+      'Developed software applications for clients',
+      'Managed team of developers',
+    ],
+    required: false,
+  })
+  @IsArray()
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  @IsOptional()
+  descriptions?: string[];
+
+  @ApiProperty({
+    description: 'Start date of the job',
+    example: '2020-01-01',
+    required: false,
+  })
+  @ValidateIf((_, value) => value !== null && value !== undefined)
+  @IsDateString()
+  @IsOptional()
+  startDate?: string;
+
+  @ApiProperty({
+    description: 'End date of the job',
+    example: '2020-01-01',
+    required: false,
+  })
+  @ValidateIf((_, value) => value !== null && value !== undefined)
+  @IsDateString()
+  @IsOptional()
+  endDate?: string;
 }

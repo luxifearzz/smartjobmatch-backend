@@ -259,8 +259,10 @@ model ExperienceLevel {
 
 // ตารางเก็บระดับวุฒิการศึกษา (e.g., ปริญญาตรี, ปริญญาโท)
 model DegreeLevel {
-  id   String @id @default(uuid())
-  name String @unique
+  id        String   @id @default(uuid())
+  code      String   @unique
+  name      String
+  createdAt DateTime @default(now())
 
   educationRequirements JobEducationRequirement[]
   educations            Education[]

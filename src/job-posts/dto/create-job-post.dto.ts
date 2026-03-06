@@ -21,23 +21,14 @@ class LocationDto {
 }
 
 export class CreateJobEducationRequirementDto {
-  @ApiPropertyOptional({
-    description:
-      'ID of the degree level (if not specified, will use degreeLevel)',
-    example: 'uuid-degree-level-id',
+  @ApiProperty({
+    description: 'Degree level code',
+    example: 'BACHELOR',
+    required: true,
+    enum: ['BACHELOR', 'MASTER', 'DOCTORATE', 'PRIMARY', 'SECONDARY'],
   })
-  @IsOptional()
-  @IsString()
-  degreeLevelId?: string;
-
-  @ApiPropertyOptional({
-    description:
-      'Name of the degree level (if not specified, will create a new one)',
-    example: 'Bachelor Degree',
-  })
-  @IsOptional()
-  @IsString()
-  degreeLevel?: string;
+  @IsEnum(['BACHELOR', 'MASTER', 'DOCTORATE', 'PRIMARY', 'SECONDARY'])
+  degreeLevelCode!: string;
 
   @ApiPropertyOptional({
     description: 'Field of study',

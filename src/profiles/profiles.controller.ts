@@ -1,7 +1,6 @@
 import {
   Body,
   Controller,
-  Delete,
   FileTypeValidator,
   Get,
   MaxFileSizeValidator,
@@ -9,12 +8,14 @@ import {
   ParseFilePipe,
   Patch,
   Post,
+  Put,
   Req,
   UploadedFile,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import * as fs from 'fs'; // เพิ่มการ import fs สำหรับอ่านไฟล์
 import { diskStorage } from 'multer';
@@ -26,15 +27,20 @@ import { UserJwtDto } from 'src/auth/dto/user-jwt.dto';
 import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
 import { RolesGuard } from 'src/auth/guards/roles.guard';
 import { JobRecommendationsService } from 'src/job-recommendations/job-recommendations.service';
-import { UpdateProfileDto } from './dto/update-profile.dto';
+import { CreateEducationListDto } from './dto/create-education-list.dto';
+import { ProfileBackgroundsService } from './profile-backgrounds.service';
 import { ProfilesService } from './profiles.service';
-import { ApiBearerAuth } from '@nestjs/swagger';
+import { CreateExperienceListDto } from './dto/create-experience-list.dto';
+import { CreateSkillsDto } from './dto/create-skills.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 
 @Controller('profiles')
 @ApiBearerAuth()
+@ApiTags('profiles')
 export class ProfilesController {
   constructor(
     private readonly profilesService: ProfilesService,
+    private readonly profileBackgroundsService: ProfileBackgroundsService,
     private readonly aiService: AiService,
     private readonly jobRecommendationsService: JobRecommendationsService,
   ) {}
@@ -96,17 +102,77 @@ export class ProfilesController {
     return profile;
   }
 
-  // @Post()
-  // @UseGuards(JwtAuthGuard, RolesGuard)
-  // @Roles(UserRole.APPLICANT)
-  // create(
-  //   @Req() req: Request & { user: UserJwtDto },
-  //   @Body() createProfileDto: CreateProfileDto,
-  // ) {
-  //   return this.profilesService.create(req.user.sub, createProfileDto);
-  // }
+  @Get()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  findAll() {
+    return this.profilesService.findAll();
+  }
 
-  @Patch(':id/is-searchable')
+  @Get('me')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.APPLICANT)
+  findMy(@Req() req: Request & { user: UserJwtDto }) {
+    return this.profilesService.findMy(req.user.sub);
+  }
+
+  @Patch('me')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.APPLICANT)
+  @ApiBody({ type: UpdateProfileDto })
+  updateMy(
+    @Req() req: Request & { user: UserJwtDto },
+    @Body() updateProfileDto: UpdateProfileDto,
+  ) {
+    return this.profilesService.update(req.user.sub, updateProfileDto);
+  }
+
+  @Put('me/educations')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.APPLICANT)
+  @ApiBody({ type: CreateEducationListDto })
+  @ApiOperation({ summary: 'Replace education data with new data' })
+  replaceEducationData(
+    @Req() req: Request & { user: UserJwtDto },
+    @Body() educationDataDtos: CreateEducationListDto,
+  ) {
+    return this.profileBackgroundsService.replaceEducationData(
+      req.user.sub,
+      educationDataDtos,
+    );
+  }
+
+  @Put('me/experiences')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.APPLICANT)
+  @ApiBody({ type: CreateExperienceListDto })
+  @ApiOperation({ summary: 'Replace experience data with new data' })
+  replaceExperienceData(
+    @Req() req: Request & { user: UserJwtDto },
+    @Body() experienceDataDtos: CreateExperienceListDto,
+  ) {
+    return this.profileBackgroundsService.replaceExperienceData(
+      req.user.sub,
+      experienceDataDtos,
+    );
+  }
+
+  @Put('me/skills')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.APPLICANT)
+  @ApiBody({ type: CreateSkillsDto })
+  @ApiOperation({ summary: 'Replace skill data with new data' })
+  replaceSkillData(
+    @Req() req: Request & { user: UserJwtDto },
+    @Body() skillDataDtos: CreateSkillsDto,
+  ) {
+    return this.profileBackgroundsService.replaceSkillData(
+      req.user.sub,
+      skillDataDtos,
+    );
+  }
+
+  @Patch('me/is-searchable')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.APPLICANT)
   setIsSearchable(
@@ -119,30 +185,6 @@ export class ProfilesController {
       id,
       isSearchable.isSearchable,
     );
-  }
-
-  @Get()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
-  findAll() {
-    return this.profilesService.findAll();
-  }
-
-  @Get('/me')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.APPLICANT)
-  findMy(@Req() req: Request & { user: UserJwtDto }) {
-    return this.profilesService.findMy(req.user.sub);
-  }
-
-  @Patch()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.APPLICANT)
-  update(
-    @Req() req: Request & { user: UserJwtDto },
-    @Body() updateProfileDto: UpdateProfileDto,
-  ) {
-    return this.profilesService.update(req.user.sub, updateProfileDto);
   }
 
   // @Get(':id')

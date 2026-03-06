@@ -9,5 +9,5 @@ export class EducationDto {
   readonly graduationYear?: number;
   readonly degreeName!: string;
   readonly gpa?: number;
-  readonly degreeLevel!: string; // Degree level name (e.g., "Bachelor's Degree", "Master's")
+  readonly degreeLevelCode!: string; // Degree level code (e.g., 'BACHELOR', 'MASTER', 'DOCTORATE', 'PRIMARY', 'SECONDARY')
 }

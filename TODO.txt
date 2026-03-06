@@ -1,3 +1,7 @@
 ทำให้ register แล้วสร้าง profile instant และเพิ่มข้อมูลบาง field ของตาราง profile
 
 เพิ่ม logic การเพิ่มเปลี่ยนลบ companies
+
+BUG อัพเรซูเม่ใหม่แล้วผลเก่ายังอยู่
+
+NOW: test update profile

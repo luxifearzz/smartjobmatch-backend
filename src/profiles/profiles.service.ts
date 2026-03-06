@@ -8,7 +8,11 @@ export class ProfilesService {
   constructor(private readonly prisma: PrismaService) {}
 
   private readonly profileInclude = {
-    interestedCategories: true,
+    interestedCategories: {
+      omit: {
+        keywords: true,
+      },
+    },
     user: {
       omit: {
         password: true,
@@ -21,8 +25,12 @@ export class ProfilesService {
       },
     },
     skills: {
-      include: {
-        skill: true,
+      select: {
+        skill: {
+          select: {
+            name: true,
+          },
+        },
       },
     },
   } as const;
@@ -153,14 +161,11 @@ export class ProfilesService {
           Promise.all(
             educations.map(async (edu) => {
               // Find or create degree level by name
-              const degreeLevelName: string =
-                typeof edu.degreeLevel === 'string' && edu.degreeLevel
-                  ? edu.degreeLevel
-                  : 'Unknown';
-              const degreeLevel = await tx.degreeLevel.upsert({
-                where: { name: degreeLevelName },
-                create: { name: degreeLevelName },
-                update: {},
+              const degreeLevelId = await this.prisma.degreeLevel.findUnique({
+                where: {
+                  code: edu.degreeLevelCode,
+                },
+                select: { id: true },
               });
 
               // Create education with the degree level ID
@@ -174,7 +179,7 @@ export class ProfilesService {
                   graduationYear: edu.graduationYear,
                   degreeName: edu.degreeName,
                   gpa: edu.gpa,
-                  degreeLevelId: degreeLevel.id,
+                  degreeLevelId: degreeLevelId!.id,
                   profileId: profile.id,
                 },
               });
@@ -216,6 +221,36 @@ export class ProfilesService {
         include: this.profileInclude,
       });
     });
+  }
+
+  // TODO: update profile info here
+  async update(userId: string, updateProfileDto: UpdateProfileDto) {
+    try {
+      return await this.prisma.profile.update({
+        where: { userId },
+        data: {
+          summary: updateProfileDto.summary,
+          interestedCategories: updateProfileDto.interestedCategories?.length
+            ? {
+                connect: updateProfileDto.interestedCategories.map((name) => ({
+                  name,
+                })),
+              }
+            : undefined,
+          user: {
+            update: {
+              profilePictureUrl: updateProfileDto.profilePictureUrl,
+              firstName: updateProfileDto.firstName,
+              lastName: updateProfileDto.lastName,
+              phone: updateProfileDto.phone,
+            },
+          },
+        },
+        include: this.profileInclude,
+      });
+    } catch (_) {
+      throw new NotFoundException('Profile not found.');
+    }
   }
 
   async setIsSearchable(
@@ -279,30 +314,6 @@ export class ProfilesService {
     }
 
     return profile;
-  }
-
-  async update(userId: string, updateProfileDto: UpdateProfileDto) {
-    try {
-      return await this.prisma.profile.update({
-        where: { userId },
-        data: updateProfileDto,
-        include: this.profileInclude,
-      });
-    } catch (_) {
-      throw new NotFoundException('Profile not found.');
-    }
-  }
-
-  async updateByUserId(userId: string, updateProfileDto: UpdateProfileDto) {
-    try {
-      return await this.prisma.profile.update({
-        where: { userId },
-        data: updateProfileDto,
-        include: this.profileInclude,
-      });
-    } catch (_) {
-      throw new NotFoundException('Profile not found.');
-    }
   }
 
   async remove(profileId: string) {

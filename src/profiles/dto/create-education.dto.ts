@@ -21,12 +21,13 @@ export class CreateEducationDto {
   university!: string;
 
   @ApiProperty({
-    description: 'Degree level',
-    example: "Bachelor's Degree, Master's Degree, Doctorate",
+    description: 'Degree level code',
+    example: 'BACHELOR',
     required: true,
+    enum: ['BACHELOR', 'MASTER', 'DOCTORATE', 'PRIMARY', 'SECONDARY'],
   })
-  @IsString()
-  degreeLevel!: string;
+  @IsEnum(['BACHELOR', 'MASTER', 'DOCTORATE', 'PRIMARY', 'SECONDARY'])
+  degreeLevelCode!: string;
 
   @ApiProperty({
     description: 'Field of study',

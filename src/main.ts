@@ -24,7 +24,13 @@ async function bootstrap() {
     exclude: ['uploads/(.*)'],
   });
 
-  app.useGlobalPipes(new ValidationPipe());
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    }),
+  );
   app.enableShutdownHooks();
 
   // 2. ตั้งค่าให้โฟลเดอร์ 'uploads' ทำหน้าที่เป็น Static Directory
