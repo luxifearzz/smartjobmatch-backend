@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Education, Experience, ProfileSkill } from '@prisma/client';
+import { Education, Experience } from '@prisma/client';
 
 @Injectable()
 export class SnapshotsService {
@@ -26,9 +26,7 @@ export class SnapshotsService {
     }));
   }
 
-  createSkillsSnapshotted(
-    skills: (ProfileSkill & { skill: { name: string } })[],
-  ) {
+  createSkillsSnapshotted(skills: { skill: { name: string } }[]) {
     return skills.map((skill) => skill.skill.name);
   }
 }

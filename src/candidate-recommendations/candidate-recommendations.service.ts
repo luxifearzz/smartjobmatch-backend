@@ -6,6 +6,7 @@ import { SnapshotsService } from 'src/snapshots/snapshots.service';
 import { SchemaProperty } from 'src/types/geminiSchema';
 import { CandidateAiResponse } from './dto/candidate-ai-response.dto';
 import { CandidateDataDto } from './dto/candidate-data.dto';
+import { CreateAiAnalysisResultDto } from 'src/ai-analysis-results/dto/create-ai-analysis-result.dto';
 
 @Injectable()
 export class CandidateRecommendationsService {
@@ -159,6 +160,23 @@ export class CandidateRecommendationsService {
       },
     });
 
+    // * find existing results that use old resume
+    const existingResults = await this.prisma.aiAnalysisResult.findMany({
+      where: {
+        jobPostId: jobId,
+        resumeUrlUsed: {
+          // ? TODO: consider filter by other method (ex. last update datetime)
+          in: candidate.map((c) => c.resumeUrl!),
+        },
+      },
+    });
+
+    const existingSet = new Set(existingResults.map((r) => r.resumeUrlUsed));
+
+    const candidateWithoutExistResult = candidate.filter(
+      (c) => !existingSet.has(c.resumeUrl),
+    );
+
     const responseSchema: SchemaProperty = {
       type: 'array',
       description: 'List of candidate matching results',
@@ -170,15 +188,10 @@ export class CandidateRecommendationsService {
             description: 'Unique identifier for the candidate profile',
             enum: [],
           },
-          aiScore: {
-            type: 'number',
-            description:
-              'Matching score (0-100), weighted by skills/education/experience',
-          },
           reasonForPoints: {
             type: 'array',
             description:
-              'List of reasons for each point increase or point reduction. must sum up to aiScore.',
+              'List of reasons for each point increase or point reduction. max score is 100. calculate with skill weight, exp weight, edu weight',
             items: {
               type: 'object',
               description:
@@ -217,7 +230,6 @@ export class CandidateRecommendationsService {
         },
         required: [
           'profileId',
-          'aiScore',
           'reasonForPoints',
           'strengths',
           'weaknesses',
@@ -225,23 +237,6 @@ export class CandidateRecommendationsService {
         ],
       },
     };
-
-    // * find existing results that use old resume
-    const existingResults = await this.prisma.aiAnalysisResult.findMany({
-      where: {
-        jobPostId: jobId,
-        resumeUrlUsed: {
-          // ? TODO: consider filter by other method (ex. last update datetime)
-          in: candidate.map((c) => c.resumeUrl!),
-        },
-      },
-    });
-
-    const existingSet = new Set(existingResults.map((r) => r.resumeUrlUsed));
-
-    const candidateWithoutExistResult = candidate.filter(
-      (c) => !existingSet.has(c.resumeUrl),
-    );
 
     const batches = this.chunkArray(candidateWithoutExistResult, 4);
     const batchPromises = batches.map((batch) => {
@@ -262,7 +257,15 @@ export class CandidateRecommendationsService {
     const batchResults = (await Promise.all(
       batchPromises,
     )) as CandidateAiResponse[][];
-    const finalResult: CandidateAiResponse[] = batchResults.flat();
+    const finalResult: CandidateAiResponse[] = batchResults
+      .flat()
+      .map((res) => ({
+        ...res,
+        aiScore: res.reasonForPoints.reduce(
+          (acc, curr) => acc + curr.pointValue,
+          0,
+        ),
+      }));
 
     const profiles = await this.prisma.profile.findMany({
       where: {
@@ -320,33 +323,38 @@ export class CandidateRecommendationsService {
       }>
     >(profiles.map((p) => [p.id, p]));
 
-    await this.prisma.aiAnalysisResult.createMany({
-      data: finalResult.map((res) => {
-        return {
-          aiScore: res.aiScore,
-          strengths: res.strengths,
-          weaknesses: res.weaknesses,
-          reasonForPoints: res.reasonForPoints,
-          summary: res.summary,
-          modelVersion: this.aiService.getModel(),
-          resumeTextUsed: profileIdMap.get(res.profileId)?.resumeText,
-          resumeUrlUsed: profileIdMap.get(res.profileId)?.resumeUrl,
-          snapshottedEducation:
-            this.snapshotsService.createEducationSnapshotted(
-              profileIdMap.get(res.profileId)!.educations,
-            ),
-          snapshottedExperience:
-            this.snapshotsService.createExperienceSnapshotted(
-              profileIdMap.get(res.profileId)!.experiences,
-            ),
-          snapshottedSkills: this.snapshotsService.createSkillsSnapshotted(
-            profileIdMap.get(res.profileId)!.skills,
+    const data: CreateAiAnalysisResultDto[] = finalResult.map((res) => {
+      return {
+        aiScore: res.aiScore,
+        strengths: res.strengths,
+        weaknesses: res.weaknesses,
+        reasonForPoints: res.reasonForPoints,
+        summary: res.summary,
+        modelVersion: this.aiService.getModel(),
+        resumeTextUsed: profileIdMap.get(res.profileId)!.resumeText!,
+        resumeUrlUsed: profileIdMap.get(res.profileId)!.resumeUrl!,
+        snapshottedEducation: JSON.stringify(
+          this.snapshotsService.createEducationSnapshotted(
+            profileIdMap.get(res.profileId)!.educations,
           ),
-          profileId: res.profileId,
-          jobPostId: jobId,
-          triggeredByUserId: userId,
-        };
-      }),
+        ),
+        snapshottedExperience: JSON.stringify(
+          this.snapshotsService.createExperienceSnapshotted(
+            profileIdMap.get(res.profileId)!.experiences,
+          ),
+        ),
+        snapshottedSkills: this.snapshotsService.createSkillsSnapshotted(
+          profileIdMap.get(res.profileId)!.skills,
+        ),
+        profileId: res.profileId,
+        jobPostId: jobId,
+        triggeredByUserId: userId,
+      };
+    });
+
+    await this.prisma.aiAnalysisResult.createMany({
+      data,
+      skipDuplicates: true,
     });
 
     const finalToReturn = [...existingResults, ...finalResult];

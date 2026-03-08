@@ -17,6 +17,7 @@ import { CategoriesService } from 'src/categories/categories.service';
 import { AiAnalysisResultsService } from 'src/ai-analysis-results/ai-analysis-results.service';
 import { CreateAiAnalysisResultDto } from 'src/ai-analysis-results/dto/create-ai-analysis-result.dto';
 import { AiAnalysisResult, Month } from '@prisma/client';
+import { SnapshotsService } from 'src/snapshots/snapshots.service';
 
 @Injectable()
 export class AiService implements OnModuleInit {
@@ -33,6 +34,7 @@ export class AiService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly categoriesService: CategoriesService,
     private readonly aiAnalysisResultsService: AiAnalysisResultsService,
+    private readonly snapshotsService: SnapshotsService,
   ) {}
 
   onModuleInit() {
@@ -339,21 +341,15 @@ export class AiService implements OnModuleInit {
       ${analyzeJobMatchingDto.jobDescription}
       
       Return JSON with the following fields:
-      - aiScore (0-100) // already respecting the given weights
       - strengths (array of strengths)
       - weaknesses (array of areas for improvement)
-      - reasonForPoints (array of reasons for each points given or deducted)
+      - reasonForPoints (array of reasons for each points given or deducted) weight by skill, experience, and education weight number. max score is 100.
       - summary (analysis summary)
     `;
 
     const responseSchema: ResponseObjectSchema = {
       type: 'object',
       properties: {
-        aiScore: {
-          type: 'number',
-          description:
-            'Matching score (0-100), weighted by skills/education/experience',
-        },
         strengths: {
           type: 'array',
           description: 'List of strengths',
@@ -370,8 +366,7 @@ export class AiService implements OnModuleInit {
         },
         reasonForPoints: {
           type: 'array',
-          description:
-            'List of reasons for each points given or deducted. must sum up to aiScore',
+          description: 'List of reasons for each points given or deducted. ',
           items: {
             type: 'object',
             description: 'Reason for points',
@@ -392,13 +387,7 @@ export class AiService implements OnModuleInit {
           description: 'Analysis summary',
         },
       },
-      required: [
-        'aiScore',
-        'strengths',
-        'reasonForPoints',
-        'weaknesses',
-        'summary',
-      ],
+      required: ['strengths', 'reasonForPoints', 'weaknesses', 'summary'],
     };
 
     const result = (await this.askAi(
@@ -406,49 +395,48 @@ export class AiService implements OnModuleInit {
       responseSchema,
     )) as AnalyzeResultDto;
 
+    result.aiScore = result.reasonForPoints.reduce(
+      (acc, curr) => acc + curr.pointValue,
+      0,
+    );
     result.jobId = analyzeJobMatchingDto.jobId; // Attach jobId for later reference
     result.profileId = analyzeJobMatchingDto.profileId; // Attach profileId for later reference
 
-    const [edus, exps, skills] = await Promise.all([
-      this.prisma.education.findMany({
-        where: { profileId: analyzeJobMatchingDto.profileId },
-        include: {
-          degreeLevel: {
-            select: { name: true },
+    const profileData = await this.prisma.profile.findUniqueOrThrow({
+      where: {
+        id: analyzeJobMatchingDto.profileId,
+      },
+      include: {
+        educations: {
+          include: {
+            degreeLevel: {
+              select: { name: true },
+            },
           },
         },
-      }),
-      this.prisma.experience.findMany({
-        where: { profileId: analyzeJobMatchingDto.profileId },
-      }),
-      this.prisma.profileSkill.findMany({
-        where: { profileId: analyzeJobMatchingDto.profileId },
-        include: {
-          skill: {
-            select: { name: true },
+        experiences: true,
+        skills: {
+          select: {
+            skill: {
+              select: { name: true },
+            },
           },
         },
-      }),
-    ]);
+      },
+    });
 
-    const eduSnapshotted = edus.map((edu) => ({
-      university: edu.university,
-      fieldOfStudy: edu.fieldOfStudy,
-      graduationYear: edu.graduationYear,
-      degreeName: edu.degreeName,
-      degreeLevel: edu.degreeLevel.name,
-    }));
+    const edus = profileData.educations;
+    const exps = profileData.experiences;
+    const skills = profileData.skills;
 
-    const expSnapshotted = exps.map((exp) => ({
-      jobTitle: exp.jobTitle,
-      companyName: exp.companyName,
-      summary: exp.summary,
-      descriptions: exp.descriptions,
-      startDate: exp.startDate,
-      endDate: exp.endDate,
-    }));
+    const eduSnapshotted =
+      this.snapshotsService.createEducationSnapshotted(edus);
 
-    const skillsSnapshotted = skills.map((skill) => skill.skill.name);
+    const expSnapshotted =
+      this.snapshotsService.createExperienceSnapshotted(exps);
+
+    const skillsSnapshotted =
+      this.snapshotsService.createSkillsSnapshotted(skills);
 
     const aiAnalysisResultData: CreateAiAnalysisResultDto = {
       aiScore: result.aiScore,
@@ -480,7 +468,7 @@ export class AiService implements OnModuleInit {
     profile: string,
     jobsInfo: { jobId: string; jobDescription: string }[],
   ): Promise<AnalyzeResultDto[]> {
-    const preResult = await this.prisma.aiAnalysisResult.findMany({
+    const preResults = await this.prisma.aiAnalysisResult.findMany({
       where: {
         profileId,
         resumeUrlUsed: resumeUrl,
@@ -488,7 +476,7 @@ export class AiService implements OnModuleInit {
       },
     });
 
-    const existingJobIds = new Set(preResult.map((item) => item.jobPostId));
+    const existingJobIds = new Set(preResults.map((item) => item.jobPostId));
     const jobsToAnalyze = jobsInfo.filter(
       (job) => !existingJobIds.has(job.jobId),
     );
@@ -504,10 +492,9 @@ export class AiService implements OnModuleInit {
 
     Return JSON with the following fields:
     - jobId (unique identifier for the job position)
-    - aiScore (0-100) // already respecting the given weights
     - strengths (array of strengths)
     - weaknesses (array of areas for improvement)
-    - reasonForPoints (array of reasons for each points given or deducted)
+    - reasonForPoints (array of reasons for each points given or deducted) weight by skill, experience, and education weight number. max score is 100.
     - summary (analysis summary)
     The response should be an array of objects, one for each job position.
     `;
@@ -522,11 +509,6 @@ export class AiService implements OnModuleInit {
             type: 'string',
             description: 'Unique identifier for the job position',
             enum: jobsIdList, // Restrict jobId to the provided list for better accuracy
-          },
-          aiScore: {
-            type: 'number',
-            description:
-              'Matching score (0-100), weighted by skills/education/experience',
           },
           strengths: {
             type: 'array',
@@ -544,7 +526,8 @@ export class AiService implements OnModuleInit {
           },
           reasonForPoints: {
             type: 'array',
-            description: 'List of reasons for points',
+            description:
+              'List of reasons for points given or deducted. weight by skill, experience, and education weight number. max score is 100.',
             items: {
               type: 'object',
               properties: {
@@ -566,7 +549,6 @@ export class AiService implements OnModuleInit {
         },
         required: [
           'jobId',
-          'aiScore',
           'reasonForPoints',
           'strengths',
           'weaknesses',
@@ -575,74 +557,77 @@ export class AiService implements OnModuleInit {
       },
     };
 
-    const result = (await this.askAi(
+    const resultsResponse = (await this.askAi(
       prompt,
       responseSchema,
     )) as AnalyzeResultDto[];
 
-    result.map((item) => {
+    const results = resultsResponse.map((item) => ({
+      ...item,
+      aiScore: item.reasonForPoints.reduce(
+        (acc, curr) => acc + curr.pointValue,
+        0,
+      ),
+    }));
+
+    results.map((item) => {
       item.profileId = profileId; // Attach profileId for later reference
     });
 
-    const [edu, exp, skill] = await Promise.all([
-      this.prisma.education.findMany({
-        where: { profileId },
-        include: {
-          degreeLevel: {
-            select: { name: true },
+    const profileData = await this.prisma.profile.findUniqueOrThrow({
+      where: {
+        id: profileId,
+      },
+      include: {
+        educations: {
+          include: {
+            degreeLevel: {
+              select: { name: true },
+            },
           },
         },
-      }),
-      this.prisma.experience.findMany({ where: { profileId } }),
-      this.prisma.profileSkill.findMany({
-        where: { profileId },
-        include: {
-          skill: {
-            select: { name: true },
+        experiences: true,
+        skills: {
+          select: {
+            skill: {
+              select: { name: true },
+            },
           },
         },
-      }),
-    ]);
-
-    const eduSnapshotted = edu.map((edu) => ({
-      university: edu.university,
-      fieldOfStudy: edu.fieldOfStudy,
-      graduationYear: edu.graduationYear,
-      degreeName: edu.degreeName,
-      degreeLevel: edu.degreeLevel.name,
-    }));
-
-    const expSnapshotted = exp.map((exp) => ({
-      jobTitle: exp.jobTitle,
-      companyName: exp.companyName,
-      summary: exp.summary,
-      descriptions: exp.descriptions,
-      startDate: exp.startDate,
-      endDate: exp.endDate,
-    }));
-
-    const skillsSnapshotted = skill.map((skill) => skill.skill.name);
-
-    await this.prisma.aiAnalysisResult.createMany({
-      data: result.map((item) => ({
-        aiScore: item.aiScore,
-        strengths: item.strengths,
-        weaknesses: item.weaknesses,
-        reasonForPoints: item.reasonForPoints,
-        summary: item.summary,
-        modelVersion: this.model,
-        resumeTextUsed: profile,
-        resumeUrlUsed: resumeUrl,
-        snapshottedEducation: JSON.stringify(eduSnapshotted),
-        snapshottedExperience: JSON.stringify(expSnapshotted),
-        snapshottedSkills: JSON.stringify(skillsSnapshotted),
-        jobPostId: item.jobId,
-        profileId: item.profileId,
-        triggeredByUserId,
-      })),
+      },
     });
 
-    const existingResult = preResult.map((item) => ({
+    const edus = profileData.educations;
+    const exps = profileData.experiences;
+    const skills = profileData.skills;
+
+    const eduSnapshotted =
+      this.snapshotsService.createEducationSnapshotted(edus);
+
+    const expSnapshotted =
+      this.snapshotsService.createExperienceSnapshotted(exps);
+
+    const skillsSnapshotted =
+      this.snapshotsService.createSkillsSnapshotted(skills);
+
+    const data = results.map((item) => ({
+      aiScore: item.aiScore,
+      strengths: item.strengths,
+      weaknesses: item.weaknesses,
+      reasonForPoints: item.reasonForPoints,
+      summary: item.summary,
+      modelVersion: this.model,
+      resumeTextUsed: profile,
+      resumeUrlUsed: resumeUrl,
+      snapshottedEducation: JSON.stringify(eduSnapshotted),
+      snapshottedExperience: JSON.stringify(expSnapshotted),
+      snapshottedSkills: JSON.stringify(skillsSnapshotted),
+      jobPostId: item.jobId,
+      profileId: item.profileId,
+      triggeredByUserId,
+    }));
+
+    const existingResults = preResults.map((item) => ({
       jobId: item.jobPostId,
       profileId: item.profileId,
       aiScore: item.aiScore,
@@ -661,28 +646,31 @@ export class AiService implements OnModuleInit {
       summary: item.summary,
     }));
 
-    result.push(...existingResult);
+    results.push(...existingResults);
 
-    const JobResults = await this.prisma.jobPost.findMany({
-      where: {
-        id: { in: result.map((r) => r.jobId) },
-      },
-      select: {
-        id: true,
-        title: true,
-        company: {
-          select: {
-            name: true,
+    const [JobResults, _] = await Promise.all([
+      this.prisma.jobPost.findMany({
+        where: {
+          id: { in: results.map((r) => r.jobId) },
+        },
+        select: {
+          id: true,
+          title: true,
+          company: {
+            select: {
+              name: true,
+            },
           },
         },
-      },
-    });
+      }),
+      this.prisma.aiAnalysisResult.createMany({ data }),
+    ]);
 
-    result.map((item) => {
+    results.map((item) => {
       const job = JobResults.find((r) => r.id === item.jobId);
       if (job) item.job = job;
     });
 
-    return result;
+    return results;
   }
 }
