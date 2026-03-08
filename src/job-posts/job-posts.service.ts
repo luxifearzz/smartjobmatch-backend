@@ -394,15 +394,18 @@ export class JobPostsService {
     // 1. หา profileId เฉพาะกรณีที่มี userId ส่งเข้ามา
     // ใช้ select: { id: true } เพื่อลดภาระการดึงข้อมูลที่ไม่จำเป็น
     let profileId: string | undefined;
-    let resumeUrl: string | undefined | null;
+    let resumeUrl: string | null = null;
     if (userId) {
       const profile = await this.prisma.profile.findUnique({
         where: { userId },
         select: { id: true, resumeUrl: true },
       });
       profileId = profile?.id;
-      resumeUrl = profile?.resumeUrl;
+      resumeUrl = profile?.resumeUrl || null;
     }
+
+    // 2. เช็คว่ามีทั้ง Profile และ Resume ปัจจุบันจริงๆ ถึงจะไปพยายามดึงคะแนน
+    const hasValidResumeForScore = Boolean(profileId && resumeUrl);
 
     return this.prisma.jobPost.findMany({
       where: {
@@ -455,24 +458,13 @@ export class JobPostsService {
           },
         },
         // 2. 👈 จุดที่แก้ไข: ดึงและกรอง aiAnalysisResults
-        aiAnalysisResults: profileId
+        aiAnalysisResults: hasValidResumeForScore
           ? {
               where: {
-                profileId: profileId, // กรองเอาเฉพาะผลของตัวเอง
-                profile: {
-                  // ! TODO: don't show result from older resume url
-                  resumeUrl: resumeUrl,
-                },
+                profileId: profileId,
+                // มั่นใจได้ว่า resumeUrl จะเป็น string แน่นอน ไม่โดน Prisma มองข้าม
+                resumeUrlUsed: resumeUrl,
               },
-              // 💡 ออปชันเสริม: หากคำว่า "เฉพาะคะแนน" หมายถึงไม่ต้องการฟิลด์ strengths, weaknesses ติดไปด้วย
-              // ให้ลบบรรทัดบน (เปิด select ปิด include/where เปล่าๆ) และใช้โค้ดด้านล่างนี้แทน:
-              /*
-            select: {
-              id: true,
-              aiScore: true,
-              summary: true,
-            }
-            */
             }
           : false, // หากไม่มี profileId ให้ปิดการ Include ตารางนี้ไปเลย (ส่งกลับเป็น undefined)
       },

@@ -58,18 +58,20 @@ export class ProfilesService {
   async create(
     userId: string,
     resumeUrl: string,
+    resumeFileName: string,
     resumeText: string,
     resumeDto: ResumeDto,
   ) {
     const {
       firstName,
       lastName,
+      phone,
       summary,
+      interestedCategories,
       experiences,
       educations,
       skills,
-      phone,
-      interestedCategories,
+      softSkills,
     } = resumeDto;
 
     const parseDate = (value?: string | Date | null) => {
@@ -88,6 +90,8 @@ export class ProfilesService {
           where: { userId },
           create: {
             resumeUrl,
+            resumeFileName,
+            resumeUploadDate: new Date(),
             resumeText,
             summary,
             userId,
@@ -98,6 +102,7 @@ export class ProfilesService {
                   })),
                 }
               : undefined,
+            softSkills,
           },
           update: {
             resumeUrl,
@@ -110,6 +115,7 @@ export class ProfilesService {
                   }))
                 : [],
             },
+            softSkills,
           },
         }),
       ]);
@@ -141,8 +147,8 @@ export class ProfilesService {
             companyName: exp.companyName,
             summary: exp.summary,
             descriptions: exp.descriptions,
-            startDate: parseDate(exp.startDate),
-            endDate: parseDate(exp.endDate),
+            startDate: parseDate(exp.startDateString),
+            endDate: parseDate(exp.endDateString),
             profileId: profile.id,
           }));
 
@@ -160,14 +166,6 @@ export class ProfilesService {
         createOperations.push(
           Promise.all(
             educations.map(async (edu) => {
-              // Find or create degree level by name
-              const degreeLevelId = await this.prisma.degreeLevel.findUnique({
-                where: {
-                  code: edu.degreeLevelCode,
-                },
-                select: { id: true },
-              });
-
               // Create education with the degree level ID
               return tx.education.create({
                 data: {
@@ -179,8 +177,16 @@ export class ProfilesService {
                   graduationYear: edu.graduationYear,
                   degreeName: edu.degreeName,
                   gpa: edu.gpa,
-                  degreeLevelId: degreeLevelId!.id,
-                  profileId: profile.id,
+                  profile: {
+                    connect: {
+                      id: profile.id,
+                    },
+                  },
+                  degreeLevel: {
+                    connect: {
+                      code: edu.degreeLevelCode,
+                    },
+                  },
                 },
               });
             }),

@@ -10,12 +10,12 @@ export class CandidateDataDto {
     companyName: string | null;
   }[];
   educations!: {
-    fieldOfStudy: string | null;
+    fieldOfStudy: string;
     degreeLevel: {
       name: string;
     };
     university: string;
-    degreeName: string;
+    degreeName: string | null;
   }[];
   skills!: {
     skill: {

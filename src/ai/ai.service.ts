@@ -95,14 +95,15 @@ export class AiService implements OnModuleInit {
       Information to extract:
       1. Personal information (User table): First name, last name, phone number
       2. Profile summary (Profile table): Summary of experience and key skills
-      3. Work experience (Experience table): Job title, company, description, start date, end date (if available). not include personal project
-      4. Education (Education table): University, field of study, start month, start year, graduation month, graduation year, degree level, gpa (e.g., Bachelor's, Master's, Doctorate), degree name (e.g., Bachelor's of Science).
-      5. Skills: List all skills found (e.g., Programming, English, Leadership)
-      6. Categories: Suggest relevant job categories for this applicant based on the resume content as array of strings (e.g., ["Software Development", "Data Science", "Marketing"])
+      3. Work experience (Experience table): Job title, company, summary, descriptions(array of strings), start date, end date (if available). not include personal project
+      4. Education (Education table): University, field of study, start month, start year, graduation month, graduation year, degree level code enum(['BACHELOR', 'MASTER', 'DOCTORATE', 'PRIMARY', 'SECONDARY']), degree name (e.g., Bachelor's of Science), gpa(if available).
+      5. Skills: List all hard skills found (e.g., Programming, Data Science, Marketing)
+      6. Soft Skills: List all soft skills found (e.g., Communication, Leadership, Problem Solving)
+      7. Interested Categories: Suggest relevant job categories for this applicant based on the resume content as array of strings
       
       Notes:
       - For dates: Use ISO 8601 format (YYYY-MM-DD). If date is not found, use null
-      - For degree level: Use the degree name as specified in the resume (e.g., "Bachelor's Degree", "Master's", "Doctorate")
+      - For degree level: Use the degree name as specified in the resume
       - For skills: Only include skills that are useful for job applications (e.g., programming languages, foreign languages, technical skills, soft skills)
       - For summary: Write a brief summary about experience, key skills, and applicant's strengths (maximum 500 words)
       
@@ -110,9 +111,13 @@ export class AiService implements OnModuleInit {
       ${extractResumeInfoDto.rawText}
     `;
 
-    const categoryList = (await this.categoriesService.findAll()).map(
-      (c) => c.name,
-    );
+    const [categoryListObj, DEGREE_LEVEL_CODE_OBJ] = await Promise.all([
+      this.categoriesService.findAll(),
+      this.prisma.degreeLevel.findMany({ select: { code: true } }),
+    ]);
+
+    const categoryList = categoryListObj.map((c) => c.name);
+    const DEGREE_LEVEL_CODE = DEGREE_LEVEL_CODE_OBJ.map((c) => c.code);
 
     // Google's API supports full JSON Schema with nested objects/arrays
     // Using 'any' type assertion to support nested schema structure
@@ -184,7 +189,7 @@ export class AiService implements OnModuleInit {
                   'End date (ISO 8601 format: YYYY-MM-DD). Use null if current job or not found',
               },
             },
-            required: ['jobTitle', 'companyName'],
+            required: ['jobTitle'],
           },
         },
         // Education array
@@ -200,7 +205,7 @@ export class AiService implements OnModuleInit {
               },
               fieldOfStudy: {
                 type: 'string',
-                description: 'Field of study',
+                description: 'Field of study (e.g., Computer Science)',
               },
               startMonth: {
                 type: 'string',
@@ -220,10 +225,11 @@ export class AiService implements OnModuleInit {
                 type: 'number',
                 description: 'Graduation year (CE)',
               },
-              degreeLevel: {
+              degreeLevelCode: {
                 type: 'string',
                 description:
-                  'Degree level (e.g., "Bachelor\'s Degree", "Master\'s", "Doctorate") not include degree name (e.g., "Bachelor\'s of Science")',
+                  'Degree level as code enum (e.g., "BACHELOR", "MASTER", "DOCTORATE", "PRIMARY", "SECONDARY")',
+                enum: DEGREE_LEVEL_CODE,
               },
               degreeName: {
                 type: 'string',
@@ -235,17 +241,26 @@ export class AiService implements OnModuleInit {
                 description: 'GPA',
               },
             },
-            required: ['university', 'degreeLevel', 'degreeName'],
+            required: ['university', 'fieldOfStudy', 'degreeLevelCode'],
           },
         },
         // Skills array
         skills: {
           type: 'array',
           description:
-            'List of all skills (e.g., programming languages, foreign languages, technical skills, soft skills)',
+            'List of all hard skills (e.g., programming languages, frameworks, databases, etc.)',
           items: {
             type: 'string',
-            description: 'Skill name',
+            description: 'Hard skill name',
+          },
+        },
+        softSkills: {
+          type: 'array',
+          description:
+            'List of all soft skills (e.g., communication, leadership, teamwork, etc.)',
+          items: {
+            type: 'string',
+            description: 'Soft skill name',
           },
         },
       },
@@ -256,6 +271,7 @@ export class AiService implements OnModuleInit {
         'experiences',
         'educations',
         'skills',
+        'softSkills',
         'interestedCategories',
       ],
     };

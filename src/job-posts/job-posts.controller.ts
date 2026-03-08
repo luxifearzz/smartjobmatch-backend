@@ -13,6 +13,7 @@ import {
 import {
   ApiBearerAuth,
   ApiOperation,
+  ApiQuery,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
@@ -61,6 +62,8 @@ export class JobPostsController {
 
   @Get()
   @UseGuards(OptionalJwtAuthGuard)
+  @ApiOperation({ summary: 'Get all job posts' })
+  @ApiQuery({ name: 'query', required: false })
   findAll(
     @Req() req: Request & { user?: UserJwtDto },
     @Query('query') query?: string,

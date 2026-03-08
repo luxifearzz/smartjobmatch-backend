@@ -110,10 +110,12 @@ model Company {
 
 // ตารางเก็บข้อมูลโปรไฟล์เชิงลึกของผู้สมัครงาน
 model Profile {
-  id           String  @id @default(uuid())
-  resumeUrl    String?
-  resumeText   String? @db.Text
-  isSearchable Boolean @default(false)
+  id               String    @id @default(uuid())
+  resumeUrl        String?
+  resumeFileName   String?
+  resumeUploadDate DateTime?
+  resumeText       String?   @db.Text
+  isSearchable     Boolean   @default(false)
 
   summary String? @db.Text
 
@@ -126,6 +128,7 @@ model Profile {
   experiences          Experience[]
   educations           Education[]
   skills               ProfileSkill[]
+  softSkills           String[]
   applications         Application[]
   aiAnalysisResults    AiAnalysisResult[]
   interestedCategories Category[]
@@ -153,12 +156,12 @@ model Experience {
 model Education {
   id              String   @id @default(uuid())
   university      String
-  fieldOfStudy    String?
+  fieldOfStudy    String
   startMonth      Month?
   startYear       Int?
   graduationMonth Month?
   graduationYear  Int?
-  degreeName      String
+  degreeName      String?
   gpa             Decimal? @db.Decimal(4, 2)
 
   profile       Profile     @relation(fields: [profileId], references: [id])

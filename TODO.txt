@@ -4,4 +4,5 @@
 
 BUG อัพเรซูเม่ใหม่แล้วผลเก่ายังอยู่
 
-NOW: test update profile
+NOW: ResumeDto แก้ผลจาก AI ให้อ่านค่ามามากขึ้น แก้ prompt AI
+ฝั่งผู้สมัคร 90% แล้วมั้ง

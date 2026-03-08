@@ -93,6 +93,7 @@ export class ProfilesController {
     const profile = await this.profilesService.create(
       req.user.sub,
       file.filename,
+      file.originalname,
       extractedText,
       jsonFromAi,
     );
