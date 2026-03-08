@@ -106,6 +106,8 @@ export class ProfilesService {
           },
           update: {
             resumeUrl,
+            resumeFileName,
+            resumeUploadDate: new Date(),
             resumeText,
             summary,
             interestedCategories: {
