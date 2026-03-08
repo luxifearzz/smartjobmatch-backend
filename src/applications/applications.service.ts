@@ -7,6 +7,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { AiService } from 'src/ai/ai.service';
 import { CreateApplicationDto } from './dto/create-application.dto';
+import { FindAllApplicationsDto } from './dto/find-all-applications.dto';
 
 type ProfileWithRelations = Prisma.ProfileGetPayload<{
   include: {
@@ -181,7 +182,13 @@ export class ApplicationsService {
   /**
    * Get all applications for a user
    */
-  async getMyApplications(userId: string) {
+  // backend: application.service.ts
+  async getMyApplications(userId: string, queryDto: FindAllApplicationsDto) {
+    const { query, page = 1, limit = 10 } = queryDto;
+    const tokens = query?.toLowerCase().split(' ').filter(Boolean);
+
+    const skip = (page - 1) * limit;
+
     const profile = await this.prisma.profile.findUnique({
       where: { userId },
     });
@@ -190,24 +197,65 @@ export class ApplicationsService {
       throw new NotFoundException('Profile not found.');
     }
 
-    return this.prisma.application.findMany({
-      where: { profileId: profile.id },
-      include: {
-        jobPost: {
-          include: {
-            company: true,
-            location: true,
-            category: true,
-            employmentType: true,
-            experienceLevel: true,
+    // ใช้ $transaction เพื่อหาจำนวนทั้งหมดและดึงข้อมูลแบบแบ่งหน้า
+    const [total, data] = await this.prisma.$transaction([
+      this.prisma.application.count({
+        where: { profileId: profile.id },
+      }),
+      this.prisma.application.findMany({
+        where: {
+          profileId: profile.id,
+          jobPost: {
+            ...(tokens &&
+              tokens.length > 0 && {
+                OR: [
+                  ...tokens.map(
+                    (token): Prisma.JobPostWhereInput => ({
+                      title: {
+                        contains: token,
+                        mode: Prisma.QueryMode.insensitive,
+                      },
+                    }),
+                  ),
+                  {
+                    category: {
+                      keywords: {
+                        hasSome: tokens,
+                      },
+                    },
+                  } as Prisma.JobPostWhereInput,
+                ],
+              }),
           },
         },
-        aiAnalysisResult: true,
+        skip, // ข้ามข้อมูลตามหน้า
+        take: limit, // จำกัดจำนวน
+        include: {
+          jobPost: {
+            include: {
+              company: true,
+              location: true,
+              category: true,
+              employmentType: true,
+              experienceLevel: true,
+            },
+          },
+          aiAnalysisResult: true,
+        },
+        orderBy: { appliedAt: 'desc' },
+      }),
+    ]);
+
+    // คืนค่ารูปแบบเดียวกับ findAll
+    return {
+      data,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
       },
-      orderBy: {
-        appliedAt: 'desc',
-      },
-    });
+    };
   }
 
   /**

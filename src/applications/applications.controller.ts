@@ -1,4 +1,12 @@
-import { Controller, Post, Get, Body, UseGuards, Req } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Get,
+  Body,
+  UseGuards,
+  Req,
+  Query,
+} from '@nestjs/common';
 import { ApplicationsService } from './applications.service';
 import { CreateApplicationDto } from './dto/create-application.dto';
 import {
@@ -13,6 +21,7 @@ import { Roles } from 'src/auth/decorators/roles.decorator';
 import { UserRole } from '@prisma/client';
 import { UserJwtDto } from 'src/auth/dto/user-jwt.dto';
 import { Request } from 'express';
+import { FindAllApplicationsDto } from './dto/find-all-applications.dto';
 
 @ApiTags('applications')
 @Controller('applications')
@@ -48,7 +57,10 @@ export class ApplicationsController {
   @Roles(UserRole.APPLICANT)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get all applications for the current user' })
-  getMyApplications(@Req() req: Request & { user: UserJwtDto }) {
-    return this.applicationsService.getMyApplications(req.user.sub);
+  getMyApplications(
+    @Req() req: Request & { user: UserJwtDto },
+    @Query() queryDto: FindAllApplicationsDto,
+  ) {
+    return this.applicationsService.getMyApplications(req.user.sub, queryDto);
   }
 }

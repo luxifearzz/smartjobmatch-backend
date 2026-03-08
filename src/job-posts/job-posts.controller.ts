@@ -27,6 +27,7 @@ import { RolesGuard } from 'src/auth/guards/roles.guard';
 import { CreateJobPostDto } from './dto/create-job-post.dto';
 import { UpdateJobPostDto } from './dto/update-job-post.dto';
 import { JobPostsService } from './job-posts.service';
+import { FindAllJobsDto } from './dto/find-all-jobs.dto';
 
 @ApiTags('job-posts')
 @Controller('job-posts')
@@ -62,13 +63,13 @@ export class JobPostsController {
 
   @Get()
   @UseGuards(OptionalJwtAuthGuard)
-  @ApiOperation({ summary: 'Get all job posts' })
+  @ApiOperation({ summary: 'Get all job posts with pagination' })
   @ApiQuery({ name: 'query', required: false })
   findAll(
     @Req() req: Request & { user?: UserJwtDto },
-    @Query('query') query?: string,
+    @Query() queryDto: FindAllJobsDto,
   ) {
-    return this.jobPostsService.findAll(req.user?.sub, query);
+    return this.jobPostsService.findAll(req.user?.sub, queryDto);
   }
 
   @Get('my-company')

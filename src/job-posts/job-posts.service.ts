@@ -10,6 +10,7 @@ import { AiService } from 'src/ai/ai.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateJobPostDto } from './dto/create-job-post.dto';
 import { UpdateJobPostDto } from './dto/update-job-post.dto';
+import { FindAllJobsDto } from './dto/find-all-jobs.dto';
 
 type SkillInput = {
   skillIds?: string[];
@@ -388,13 +389,16 @@ export class JobPostsService {
     );
   }
 
-  async findAll(userId?: string, query?: string) {
+  async findAll(userId: string | undefined, dto: FindAllJobsDto) {
+    const { query, page = 1, limit = 20 } = dto;
     const tokens = query?.toLowerCase().split(' ').filter(Boolean);
 
-    // 1. หา profileId เฉพาะกรณีที่มี userId ส่งเข้ามา
-    // ใช้ select: { id: true } เพื่อลดภาระการดึงข้อมูลที่ไม่จำเป็น
+    // คำนวณจุดเริ่มต้น (Offset)
+    const skip = (page - 1) * limit;
+
     let profileId: string | undefined;
     let resumeUrl: string | null = null;
+
     if (userId) {
       const profile = await this.prisma.profile.findUnique({
         where: { userId },
@@ -404,71 +408,95 @@ export class JobPostsService {
       resumeUrl = profile?.resumeUrl || null;
     }
 
-    // 2. เช็คว่ามีทั้ง Profile และ Resume ปัจจุบันจริงๆ ถึงจะไปพยายามดึงคะแนน
     const hasValidResumeForScore = Boolean(profileId && resumeUrl);
 
-    return this.prisma.jobPost.findMany({
-      where: {
-        isActive: true,
-        ...(profileId && {
-          NOT: {
-            applications: {
-              some: {
-                profileId,
-              },
-            },
-          },
-        }),
-        ...(tokens &&
-          tokens.length > 0 && {
-            OR: [
-              ...tokens.map(
-                (token): Prisma.JobPostWhereInput => ({
-                  title: {
-                    contains: token,
-                    mode: Prisma.QueryMode.insensitive,
-                  },
-                }),
-              ),
-              {
-                category: {
-                  keywords: {
-                    hasSome: tokens,
-                  },
-                },
-              } as Prisma.JobPostWhereInput,
-            ],
-          }),
-      },
+    // 1. สร้าง Array เก็บเงื่อนไข WHERE พื้นฐาน
+    const conditions: Prisma.Sql[] = [Prisma.sql`jp."isActive" = true`];
+
+    // 2. ตัวแปรสำหรับ JOIN ตาราง Category (จะทำงานก็ต่อเมื่อมีการพิมพ์ค้นหา)
+    let categoryJoin = Prisma.empty;
+
+    if (tokens && tokens.length > 0) {
+      // นำตาราง Category เข้ามา JOIN เพื่อให้สามารถค้นหา keywords ได้
+      categoryJoin = Prisma.sql`LEFT JOIN "Category" c ON jp."categoryId" = c.id`;
+
+      // สร้างเงื่อนไขค้นหา Title (ใช้ ILIKE เพื่อไม่สนตัวพิมพ์เล็ก/ใหญ่)
+      const titleConditions = tokens.map(
+        (token) => Prisma.sql`jp.title ILIKE ${'%' + token + '%'}`,
+      );
+
+      // รวมเงื่อนไข: (title มีคำค้นหา OR category มี keywords ที่ตรงกัน)
+      // หมายเหตุ: c.keywords && ARRAY[...]::text[] คือคำสั่งของ Postgres ที่ทำหน้าที่เหมือน hasSome ของ Prisma
+      conditions.push(Prisma.sql`(
+            ${Prisma.join(titleConditions, ' OR ')} 
+            OR c.keywords && ARRAY[${Prisma.join(tokens)}]::text[]
+        )`);
+    }
+
+    // 3. นำเงื่อนไขทั้งหมดมาประกอบรวมกันด้วย AND
+    const whereClause = Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}`;
+
+    // 4. ค้นหา ID และเรียงลำดับ
+    const sortedIdsResult = await this.prisma.$queryRaw<{ id: string }[]>`
+        SELECT jp.id
+        FROM "JobPost" jp
+        ${categoryJoin}
+        LEFT JOIN "AiAnalysisResult" aar 
+            ON jp.id = aar."jobPostId" 
+            AND aar."profileId" = ${profileId || null}
+            AND aar."resumeUrlUsed" = ${resumeUrl || null}
+        ${whereClause}
+        ORDER BY 
+            aar."aiScore" DESC NULLS LAST, 
+            jp."postedAt" DESC
+        LIMIT ${limit} OFFSET ${skip}
+    `;
+
+    const sortedIds = sortedIdsResult.map((row) => row.id);
+    if (sortedIds.length === 0)
+      return { data: [], meta: { total: 0, page, limit, totalPages: 0 } };
+
+    // 5. Query นับจำนวนทั้งหมด (สำหรับ Pagination) โดยใช้เงื่อนไขเดียวกัน
+    const totalCountResult = await this.prisma.$queryRaw<{ count: bigint }[]>`
+        SELECT COUNT(jp.id) as count
+        FROM "JobPost" jp
+        ${categoryJoin}
+        ${whereClause}
+    `;
+    const totalCount = Number(totalCountResult[0].count);
+
+    // 6. ดึงข้อมูลเต็มด้วย findMany (โค้ดเหมือนเดิม)
+    const rawJobs = await this.prisma.jobPost.findMany({
+      where: { id: { in: sortedIds } },
       include: {
-        company: {
-          select: {
-            id: true,
-            name: true,
-            logoUrl: true,
-          },
-        },
+        company: { select: { id: true, name: true, logoUrl: true } },
         category: true,
         location: true,
         employmentType: true,
         experienceLevel: true,
-        skillRequirements: {
-          include: {
-            skill: true,
-          },
-        },
-        // 2. 👈 จุดที่แก้ไข: ดึงและกรอง aiAnalysisResults
+        skillRequirements: { include: { skill: true } },
         aiAnalysisResults: hasValidResumeForScore
           ? {
-              where: {
-                profileId: profileId,
-                // มั่นใจได้ว่า resumeUrl จะเป็น string แน่นอน ไม่โดน Prisma มองข้าม
-                resumeUrlUsed: resumeUrl,
-              },
+              where: { profileId, resumeUrlUsed: resumeUrl as string },
             }
-          : false, // หากไม่มี profileId ให้ปิดการ Include ตารางนี้ไปเลย (ส่งกลับเป็น undefined)
+          : false,
       },
     });
+
+    // 7. จัดเรียงข้อมูลกลับให้ตรงกับลำดับ ID ที่ Database คืนค่ามา
+    const orderedJobs = sortedIds
+      .map((id) => rawJobs.find((job) => job.id === id))
+      .filter(Boolean);
+
+    return {
+      data: orderedJobs,
+      meta: {
+        total: totalCount,
+        page,
+        limit,
+        totalPages: Math.ceil(totalCount / limit),
+      },
+    };
   }
 
   async findOne(id: string, userId?: string) {
