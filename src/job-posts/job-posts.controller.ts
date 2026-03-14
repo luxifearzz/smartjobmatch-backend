@@ -72,15 +72,6 @@ export class JobPostsController {
     return this.jobPostsService.findAll(req.user?.sub, queryDto);
   }
 
-  @Get('my-company')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.EMPLOYER, UserRole.ADMIN)
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get all job posts for my company' })
-  getMyCompanyJobPosts(@Req() req: Request & { user: UserJwtDto }) {
-    return this.jobPostsService.getMyCompanyJobPosts(req.user.sub);
-  }
-
   @Get('/aiMatchAnalysis')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.APPLICANT)
@@ -91,18 +82,6 @@ export class JobPostsController {
     @Query('jobId') jobId: string,
   ) {
     return this.jobPostsService.aiAnalyzeJobPost(req.user.sub, jobId);
-  }
-
-  @Get(':id/applications')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.EMPLOYER, UserRole.ADMIN)
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get all applications for a job post' })
-  getApplications(
-    @Req() req: Request & { user: UserJwtDto },
-    @Param('id') id: string,
-  ) {
-    return this.jobPostsService.getApplicationsForJobPost(req.user.sub, id);
   }
 
   @Get(':id')
@@ -138,5 +117,17 @@ export class JobPostsController {
   @ApiOperation({ summary: 'Delete a job post' })
   remove(@Req() req: Request & { user: UserJwtDto }, @Param('id') id: string) {
     return this.jobPostsService.remove(req.user.sub, id);
+  }
+
+  @Get(':id/applications')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.EMPLOYER, UserRole.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get all applications for a job post' })
+  getApplications(
+    @Req() req: Request & { user: UserJwtDto },
+    @Param('id') id: string,
+  ) {
+    return this.jobPostsService.getApplicationsForJobPost(req.user.sub, id);
   }
 }

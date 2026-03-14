@@ -579,10 +579,13 @@ export class JobPostsService {
       }),
     } as const;
 
-    return this.prisma.jobPost.findUnique({
-      where: { id },
-      include,
-    });
+    return {
+      ...(await this.prisma.jobPost.findUnique({
+        where: { id },
+        include,
+      })),
+      isOwner: isOwnerCompany,
+    };
   }
 
   async aiAnalyzeJobPost(userId: string, jobPostId: string) {

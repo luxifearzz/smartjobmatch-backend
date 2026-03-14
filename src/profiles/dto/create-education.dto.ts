@@ -32,7 +32,7 @@ export class CreateEducationDto {
   @ApiProperty({
     description: 'Field of study',
     example: 'Computer Science',
-    required: false,
+    required: true,
   })
   @IsString()
   @IsNotEmpty()
@@ -87,10 +87,11 @@ export class CreateEducationDto {
   @ApiProperty({
     description: 'Degree name',
     example: 'Bachelor of Science',
-    required: true,
+    required: false,
   })
+  @IsOptional()
   @IsString()
-  degreeName!: string;
+  degreeName?: string;
 
   @ApiProperty({
     description: 'GPA',

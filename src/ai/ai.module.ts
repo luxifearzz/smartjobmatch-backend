@@ -3,7 +3,7 @@ import { AiService } from './ai.service';
 import { AiController } from './ai.controller';
 import { PdfModule } from '../pdf/pdf.module';
 import { PrismaModule } from 'src/prisma/prisma.module';
-import { CategoriesModule } from 'src/categories/categories.module';
+import { EnumsModule } from 'src/enums/enums.module';
 import { AiAnalysisResultsModule } from 'src/ai-analysis-results/ai-analysis-results.module';
 import { SnapshotsModule } from 'src/snapshots/snapshots.module';
 
@@ -12,7 +12,7 @@ import { SnapshotsModule } from 'src/snapshots/snapshots.module';
   imports: [
     PdfModule,
     PrismaModule,
-    CategoriesModule,
+    EnumsModule,
     AiAnalysisResultsModule,
     SnapshotsModule,
   ],

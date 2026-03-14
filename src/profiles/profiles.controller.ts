@@ -4,6 +4,7 @@ import {
   FileTypeValidator,
   Get,
   MaxFileSizeValidator,
+  NotFoundException,
   Param,
   ParseFilePipe,
   Patch,
@@ -27,12 +28,13 @@ import { UserJwtDto } from 'src/auth/dto/user-jwt.dto';
 import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
 import { RolesGuard } from 'src/auth/guards/roles.guard';
 import { JobRecommendationsService } from 'src/job-recommendations/job-recommendations.service';
+import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateEducationListDto } from './dto/create-education-list.dto';
-import { ProfileBackgroundsService } from './profile-backgrounds.service';
-import { ProfilesService } from './profiles.service';
 import { CreateExperienceListDto } from './dto/create-experience-list.dto';
 import { CreateSkillsDto } from './dto/create-skills.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { ProfileBackgroundsService } from './profile-backgrounds.service';
+import { ProfilesService } from './profiles.service';
 
 @Controller('profiles')
 @ApiBearerAuth()
@@ -43,6 +45,7 @@ export class ProfilesController {
     private readonly profileBackgroundsService: ProfileBackgroundsService,
     private readonly aiService: AiService,
     private readonly jobRecommendationsService: JobRecommendationsService,
+    private readonly prisma: PrismaService,
   ) {}
 
   @Post()
@@ -94,6 +97,92 @@ export class ProfilesController {
       req.user.sub,
       file.filename,
       file.originalname,
+      file.path,
+      extractedText,
+      jsonFromAi,
+    );
+
+    await this.jobRecommendationsService.recommendJobsFullSystem(req.user.sub);
+
+    return profile;
+  }
+
+  @ApiOperation({ summary: 'Upload Resume Only (not extracted or analyzed)' })
+  @Post('resume')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.APPLICANT)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      // 1. ตั้งค่าให้บันทึกไฟล์ลง Local Static Assets
+      storage: diskStorage({
+        destination: './uploads',
+        filename: (req, file, cb) => {
+          const uniqueSuffix =
+            Date.now() + '-' + Math.round(Math.random() * 1e9);
+          cb(null, `${uniqueSuffix}${extname(file.originalname)}`);
+        },
+      }),
+    }),
+  )
+  async uploadResumeOnly(
+    @Req() req: Request & { user: UserJwtDto },
+    @UploadedFile(
+      new ParseFilePipe({
+        validators: [
+          new MaxFileSizeValidator({ maxSize: 5 * 1024 * 1024 }),
+          new FileTypeValidator({
+            fileType: 'application/pdf',
+            skipMagicNumbersValidation: true,
+          }),
+        ],
+        fileIsRequired: true, // ทดแทน if (!file) ได้เลย จะ throw 400 ให้อัตโนมัติ
+      }),
+    )
+    file: Express.Multer.File,
+  ): Promise<any> {
+    return await this.profilesService.uploadResumeOnly(
+      req.user.sub,
+      file.filename,
+      file.originalname,
+    );
+  }
+
+  @ApiOperation({ summary: 'Analyze Resume stored in DB and recommend jobs' })
+  @Get('analyze-resume')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.APPLICANT)
+  async analyzeResume(@Req() req: Request & { user: UserJwtDto }) {
+    const userId = req.user.sub;
+
+    const profileInfo = await this.prisma.profile.findFirstOrThrow({
+      where: { userId },
+      select: { resumeUrl: true, resumeFileName: true, resumeFilePath: true },
+    });
+
+    if (!profileInfo) {
+      throw new NotFoundException('Profile not found.');
+    }
+    if (
+      !profileInfo.resumeUrl ||
+      !profileInfo.resumeFileName ||
+      !profileInfo.resumeFilePath
+    ) {
+      throw new NotFoundException('Resume not found.');
+    }
+
+    const fileBuffer = fs.readFileSync(profileInfo.resumeFilePath);
+
+    const extractedText = await this.aiService.extractTextFromFile(fileBuffer);
+
+    const jsonFromAi: ResumeDto = await this.aiService.extractResumeInfo({
+      rawText: extractedText,
+    });
+
+    const profile = await this.profilesService.create(
+      userId,
+      profileInfo.resumeUrl,
+      profileInfo.resumeFileName,
+      profileInfo.resumeFilePath,
       extractedText,
       jsonFromAi,
     );

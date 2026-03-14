@@ -51,6 +51,26 @@ export class ProfilesService {
     }
   }
 
+  async uploadResumeOnly(
+    userId: string,
+    resumeUrl: string,
+    resumeOriginalName: string,
+  ) {
+    try {
+      return this.prisma.profile.update({
+        where: { userId },
+        data: {
+          resumeUrl,
+          resumeFileName: resumeOriginalName,
+          resumeUploadDate: new Date(),
+          isResumeAnalyzed: false,
+        },
+      });
+    } catch (_) {
+      throw new NotFoundException('Profile not found.');
+    }
+  }
+
   /**
    * Create or update a profile for an applicant user.
    * Uses `userId` as the unique key (1 user = 1 profile).
@@ -59,6 +79,7 @@ export class ProfilesService {
     userId: string,
     resumeUrl: string,
     resumeFileName: string,
+    filePath: string,
     resumeText: string,
     resumeDto: ResumeDto,
   ) {
@@ -92,6 +113,7 @@ export class ProfilesService {
             resumeUrl,
             resumeFileName,
             resumeUploadDate: new Date(),
+            resumeFilePath: filePath,
             resumeText,
             summary,
             userId,

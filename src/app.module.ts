@@ -12,7 +12,7 @@ import { ProfilesModule } from './profiles/profiles.module';
 import { ApplicationsModule } from './applications/applications.module';
 import { LoggerMiddleware } from './middlewares/logger.middleware';
 import { JobRecommendationsModule } from './job-recommendations/job-recommendations.module';
-import { CategoriesModule } from './categories/categories.module';
+import { EnumsModule } from './enums/enums.module';
 import { AiAnalysisResultsModule } from './ai-analysis-results/ai-analysis-results.module';
 import { CandidateRecommendationsModule } from './candidate-recommendations/candidate-recommendations.module';
 import { SnapshotsModule } from './snapshots/snapshots.module';
@@ -32,7 +32,7 @@ import { SnapshotsModule } from './snapshots/snapshots.module';
     ProfilesModule,
     ApplicationsModule,
     JobRecommendationsModule,
-    CategoriesModule,
+    EnumsModule,
     AiAnalysisResultsModule,
     CandidateRecommendationsModule,
     SnapshotsModule,

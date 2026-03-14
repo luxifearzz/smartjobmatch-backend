@@ -6,18 +6,18 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { AiAnalysisResult, Month } from '@prisma/client';
+import { AiAnalysisResultsService } from 'src/ai-analysis-results/ai-analysis-results.service';
+import { CreateAiAnalysisResultDto } from 'src/ai-analysis-results/dto/create-ai-analysis-result.dto';
+import { EnumsService } from 'src/enums/enums.service';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { SnapshotsService } from 'src/snapshots/snapshots.service';
 import { ResponseObjectSchema, SchemaProperty } from 'src/types/geminiSchema';
 import { PdfService } from '../pdf/pdf.service';
 import { AnalyzeJobMatchingDto } from './dto/analyze-job-matching.dto';
 import { AnalyzeResultDto } from './dto/analyze-result.dto';
 import ExtractResumeInfoDto from './dto/extract-resume-info.dto';
 import { ResumeDto } from './dto/resume.dto';
-import { CategoriesService } from 'src/categories/categories.service';
-import { AiAnalysisResultsService } from 'src/ai-analysis-results/ai-analysis-results.service';
-import { CreateAiAnalysisResultDto } from 'src/ai-analysis-results/dto/create-ai-analysis-result.dto';
-import { AiAnalysisResult, Month } from '@prisma/client';
-import { SnapshotsService } from 'src/snapshots/snapshots.service';
 
 @Injectable()
 export class AiService implements OnModuleInit {
@@ -32,7 +32,7 @@ export class AiService implements OnModuleInit {
     private readonly pdfService: PdfService,
     private readonly configService: ConfigService,
     private readonly prisma: PrismaService,
-    private readonly categoriesService: CategoriesService,
+    private readonly enumsService: EnumsService,
     private readonly aiAnalysisResultsService: AiAnalysisResultsService,
     private readonly snapshotsService: SnapshotsService,
   ) {}
@@ -114,7 +114,7 @@ export class AiService implements OnModuleInit {
     `;
 
     const [categoryListObj, DEGREE_LEVEL_CODE_OBJ] = await Promise.all([
-      this.categoriesService.findAll(),
+      this.enumsService.findAllCategories(),
       this.prisma.degreeLevel.findMany({ select: { code: true } }),
     ]);
 
