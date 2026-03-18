@@ -12,6 +12,7 @@ export class ProfileBackgroundsService {
   async replaceEducationData(userId: string, listDto: CreateEducationListDto) {
     try {
       const dtos = listDto.educations;
+
       return this.prisma.$transaction(async (tx) => {
         const [_, degreeLevel, profileId] = await Promise.all([
           tx.education.deleteMany({
@@ -48,6 +49,7 @@ export class ProfileBackgroundsService {
             fieldOfStudy: item.fieldOfStudy,
             degreeName: item.degreeName,
             startMonth: item.startMonth,
+            isCurrent: item.isCurrent,
             graduationMonth: item.graduationMonth,
             startYear: item.startYear == null ? null : parseInt(item.startYear),
             graduationYear:
@@ -90,6 +92,7 @@ export class ProfileBackgroundsService {
             descriptions: item.descriptions ?? [],
             startDate: item.startDate ? new Date(item.startDate) : null,
             endDate: item.endDate ? new Date(item.endDate) : null,
+            isCurrent: item.isCurrent,
             profileId: profileId.id,
           })),
         });

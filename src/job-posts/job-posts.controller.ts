@@ -64,6 +64,7 @@ export class JobPostsController {
   @Get()
   @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Get all job posts with pagination' })
+  @ApiBearerAuth()
   @ApiQuery({ name: 'query', required: false })
   findAll(
     @Req() req: Request & { user?: UserJwtDto },

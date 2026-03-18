@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
-  IsNotEmpty,
   IsOptional,
   IsPhoneNumber,
   IsString,
@@ -42,18 +42,28 @@ export class CreateProfileDto {
   phone?: string;
 
   @ApiProperty({
+    description: 'LinkedIn URL of the user',
+    example: 'https://www.linkedin.com/in/johndoe',
+  })
+  @Transform(({ value }): null | string => (value === '' ? null : value))
+  @IsOptional()
+  @IsUrl({}, { message: 'Please enter a valid LinkedIn URL' })
+  linkedInUrl?: string | null;
+
+  @ApiProperty({
+    description: 'GitHub URL of the user',
+    example: 'https://github.com/johndoe',
+  })
+  @Transform(({ value }): null | string => (value === '' ? null : value))
+  @IsOptional()
+  @IsUrl({}, { message: 'Please enter a valid GitHub URL' })
+  githubUrl?: string | null;
+
+  @ApiProperty({
     description: 'Summary of the user',
     example: 'I am a software developer with experience in React and Node.js',
   })
   @IsOptional()
   @IsString()
   summary?: string;
-
-  @ApiProperty({
-    description: 'Array of interested categories',
-    example: ['Frontend', 'Backend'],
-  })
-  @IsOptional()
-  @IsString({ each: true })
-  interestedCategories?: string[];
 }

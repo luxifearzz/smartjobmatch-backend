@@ -119,6 +119,9 @@ model Profile {
   resumeText       String?   @db.Text
   isSearchable     Boolean   @default(false)
 
+  linkedInUrl String?
+  githubUrl   String?
+
   summary String? @db.Text
 
   createdAt DateTime @default(now())

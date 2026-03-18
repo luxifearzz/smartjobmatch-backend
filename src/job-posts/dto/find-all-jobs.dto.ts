@@ -6,14 +6,14 @@ import { IsInt, IsOptional, IsString, Min, Max } from 'class-validator';
 export class FindAllJobsDto {
   // ใส่ @ApiPropertyOptional() เพื่อให้ Swagger แสดงเป็นช่องกรอกข้อมูลใน UI
   @ApiPropertyOptional({
-    description: 'คำค้นหาที่ต้องการ',
+    description: 'search query',
     example: 'developer',
   })
   @IsOptional()
   @IsString()
   query?: string;
 
-  @ApiPropertyOptional({ description: 'หมายเลขหน้า', minimum: 1, default: 1 })
+  @ApiPropertyOptional({ description: 'page number', minimum: 1, default: 1 })
   @IsOptional()
   @Type(() => Number) // 👈 สำคัญมาก: แปลง String จาก Query เป็น Number
   @IsInt()
@@ -21,7 +21,7 @@ export class FindAllJobsDto {
   page?: number = 1;
 
   @ApiPropertyOptional({
-    description: 'จำนวนรายการต่อหน้า',
+    description: 'items per page',
     minimum: 1,
     maximum: 100,
     default: 20,

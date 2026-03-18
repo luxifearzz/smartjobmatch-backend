@@ -144,6 +144,7 @@ export class ProfilesController {
       req.user.sub,
       file.filename,
       file.originalname,
+      file.path,
     );
   }
 

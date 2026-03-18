@@ -63,12 +63,6 @@ export class CompaniesController {
     return this.companiesService.findMyCompany(req.user.sub);
   }
 
-  @Get(':id')
-  @ApiOperation({ summary: 'Get company by ID (Public)' })
-  findOne(@Param('id') id: string) {
-    return this.companiesService.findOne(id);
-  }
-
   @Patch('me')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.EMPLOYER)
@@ -82,6 +76,15 @@ export class CompaniesController {
       req.user.sub,
       updateCompanyDto,
     );
+  }
+
+  @Delete('me')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.EMPLOYER)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Delete user's company (owner only)" })
+  deleteMy(@Req() req: Request & { user: UserJwtDto }) {
+    return this.companiesService.deleteMyCompany(req.user.sub);
   }
 
   @Post('members')
@@ -115,12 +118,9 @@ export class CompaniesController {
     );
   }
 
-  @Delete(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.EMPLOYER)
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Delete company (for Admin only)' })
-  remove(@Param('id') id: string) {
-    return this.companiesService.remove(id);
+  @Get(':id')
+  @ApiOperation({ summary: 'Get company by ID (Public)' })
+  findOne(@Param('id') id: string) {
+    return this.companiesService.findOne(id);
   }
 }

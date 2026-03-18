@@ -3,10 +3,24 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UserDto } from './dto/user.dto';
 import { BookmarkedAppliedCountDto } from './dto/bookmarked-applied-count.dto';
+import { Prisma } from '@prisma/client';
 
 @Injectable()
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private readonly userInclude: Prisma.UserInclude = {
+    profile: {
+      select: {
+        id: true,
+      },
+    },
+    company: {
+      select: {
+        id: true,
+      },
+    },
+  };
 
   findAll() {
     const users = this.prisma.user.findMany({
@@ -31,6 +45,9 @@ export class UsersService {
   async getUserDetailsByEmail(email: string): Promise<UserDto | null> {
     const user = this.prisma.user.findUnique({
       where: { email },
+      omit: {
+        password: true,
+      },
     });
 
     return user;

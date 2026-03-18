@@ -12,6 +12,7 @@ import { AddUserToCompanyDto } from './dto/add-user-to-company.dto';
 import { UsersService } from 'src/users/users.service';
 import { CompanyDto } from './dto/company.dto';
 import { UserDto } from 'src/users/dto/user.dto';
+import { Prisma } from '@prisma/client';
 
 @Injectable()
 export class CompaniesService {
@@ -19,6 +20,32 @@ export class CompaniesService {
     private readonly prisma: PrismaService,
     private readonly userService: UsersService,
   ) {}
+
+  private readonly companyInclude: Prisma.CompanyInclude = {
+    jobPosts: {
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        salaryMin: true,
+        salaryMax: true,
+        currency: true,
+        isActive: true,
+        workplaceType: true,
+        postedAt: true,
+        location: true,
+        employmentType: true,
+        category: true,
+        applications: {
+          select: {
+            id: true,
+            status: true,
+            appliedAt: true,
+          },
+        },
+      },
+    },
+  } as const;
 
   /**
    * สร้างบริษัทใหม่ และผูกกับ User ที่สร้าง
@@ -44,6 +71,7 @@ export class CompaniesService {
       // 1. สร้างบริษัท
       const company = await tx.company.create({
         data: createCompanyDto,
+        include: this.companyInclude,
       });
 
       // 2. อัปเดต User ให้ผูกกับ companyId ใหม่
@@ -60,7 +88,7 @@ export class CompaniesService {
    * ดึงข้อมูลบริษัททั้งหมด (สำหรับ Public)
    */
   findAll() {
-    return this.prisma.company.findMany();
+    return this.prisma.company.findMany({ include: this.companyInclude });
   }
 
   /**
@@ -69,6 +97,7 @@ export class CompaniesService {
   async findOne(id: string) {
     const company = await this.prisma.company.findUnique({
       where: { id },
+      include: this.companyInclude,
     });
     if (!company) {
       throw new NotFoundException('Company not found.');
@@ -84,31 +113,7 @@ export class CompaniesService {
       where: { id: userId },
       include: {
         company: {
-          include: {
-            jobPosts: {
-              select: {
-                id: true,
-                title: true,
-                description: true,
-                salaryMin: true,
-                salaryMax: true,
-                currency: true,
-                isActive: true,
-                workplaceType: true,
-                postedAt: true,
-                location: true,
-                employmentType: true,
-                category: true,
-                applications: {
-                  select: {
-                    id: true,
-                    status: true,
-                    appliedAt: true,
-                  },
-                },
-              },
-            },
-          },
+          include: this.companyInclude,
         },
       },
     });
@@ -143,6 +148,7 @@ export class CompaniesService {
     return this.prisma.company.update({
       where: { id: user.companyId },
       data: updateCompanyDto,
+      include: this.companyInclude,
     });
   }
 
@@ -194,11 +200,21 @@ export class CompaniesService {
   /**
    * Delete a company (for Admin only)
    */
-  async remove(id: string) {
+  async deleteMyCompany(userId: string) {
     // (หมายเหตุ: อาจต้องเพิ่ม Logic การจัดการ User และ JobPost ที่ผูกอยู่ก่อนลบ)
     try {
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { companyId: true },
+      });
+
+      const companyId = user?.companyId;
+      if (!companyId) {
+        throw new NotFoundException('Company not found.');
+      }
+
       return await this.prisma.company.delete({
-        where: { id },
+        where: { id: companyId },
       });
     } catch (_) {
       throw new NotFoundException('Company not found.');

@@ -16,6 +16,7 @@ import { EnumsModule } from './enums/enums.module';
 import { AiAnalysisResultsModule } from './ai-analysis-results/ai-analysis-results.module';
 import { CandidateRecommendationsModule } from './candidate-recommendations/candidate-recommendations.module';
 import { SnapshotsModule } from './snapshots/snapshots.module';
+import { BookmarksModule } from './bookmarks/bookmarks.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { SnapshotsModule } from './snapshots/snapshots.module';
     AiAnalysisResultsModule,
     CandidateRecommendationsModule,
     SnapshotsModule,
+    BookmarksModule,
   ],
   controllers: [AppController],
   providers: [AppService],

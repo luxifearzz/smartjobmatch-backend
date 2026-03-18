@@ -5,14 +5,14 @@ import { IsInt, IsOptional, IsString, Min, Max } from 'class-validator';
 
 export class FindAllApplicationsDto {
   @ApiPropertyOptional({
-    description: 'คำค้นหาที่ต้องการ',
+    description: 'search query',
     example: 'developer',
   })
   @IsOptional()
   @IsString()
   query?: string;
 
-  @ApiPropertyOptional({ description: 'หมายเลขหน้า', minimum: 1, default: 1 })
+  @ApiPropertyOptional({ description: 'page number', minimum: 1, default: 1 })
   @IsOptional()
   @Type(() => Number) // 👈 สำคัญมาก: แปลง String จาก Query เป็น Number
   @IsInt()
@@ -20,7 +20,7 @@ export class FindAllApplicationsDto {
   page?: number = 1;
 
   @ApiPropertyOptional({
-    description: 'จำนวนรายการต่อหน้า',
+    description: 'number of items per page',
     minimum: 1,
     maximum: 100,
     default: 20,

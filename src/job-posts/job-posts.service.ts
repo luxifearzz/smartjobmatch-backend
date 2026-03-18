@@ -68,32 +68,29 @@ export class JobPostsService {
         logoUrl: true,
       },
     },
-    location: true,
-    employmentType: true,
-    experienceLevel: true,
+    location: { omit: { id: true } },
+    employmentType: { select: { name: true } },
+    experienceLevel: { select: { name: true } },
     category: true,
     skillRequirements: {
-      include: {
-        skill: true,
+      select: {
+        skill: {
+          select: {
+            name: true,
+          },
+        },
       },
     },
     educationRequirements: {
-      include: {
-        degreeLevel: true,
-      },
-    },
-    applications: {
-      include: {
-        profile: {
-          include: {
-            user: {
-              omit: {
-                password: true,
-              },
-            },
+      select: {
+        fieldOfStudy: true,
+        isOptional: true,
+        degreeLevel: {
+          select: {
+            code: true,
+            name: true,
           },
         },
-        aiAnalysisResult: true,
       },
     },
   } as const;
@@ -465,16 +462,19 @@ export class JobPostsService {
     `;
     const totalCount = Number(totalCountResult[0].count);
 
+    console.log('--- HERE --- :', hasValidResumeForScore, profileId, resumeUrl);
+
     // 6. ดึงข้อมูลเต็มด้วย findMany (โค้ดเหมือนเดิม)
     const rawJobs = await this.prisma.jobPost.findMany({
       where: { id: { in: sortedIds } },
+      omit: {
+        companyId: true,
+        locationId: true,
+        employmentTypeId: true,
+        experienceLevelId: true,
+      },
       include: {
-        company: { select: { id: true, name: true, logoUrl: true } },
-        category: true,
-        location: true,
-        employmentType: true,
-        experienceLevel: true,
-        skillRequirements: { include: { skill: true } },
+        ...this.jobPostInclude,
         aiAnalysisResults: hasValidResumeForScore
           ? {
               where: { profileId, resumeUrlUsed: resumeUrl as string },

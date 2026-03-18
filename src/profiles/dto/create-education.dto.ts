@@ -2,8 +2,10 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Month } from '@prisma/client';
 import { Transform, TransformFnParams } from 'class-transformer';
 import {
+  IsBoolean,
   IsEnum,
   IsNotEmpty,
+  IsNumber,
   IsNumberString,
   IsOptional,
   IsString,
@@ -43,9 +45,13 @@ export class CreateEducationDto {
     enum: Month,
     required: false,
   })
+  @Transform(({ value }: TransformFnParams): Month | null | undefined => {
+    if (value === '') return null;
+    return value;
+  })
+  @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsEnum(Month)
-  @IsOptional()
-  startMonth?: Month;
+  startMonth?: Month | null;
 
   @ApiProperty({
     description: 'Start year of study',
@@ -54,11 +60,10 @@ export class CreateEducationDto {
   })
   @Transform(({ value }: TransformFnParams): string | null | undefined => {
     if (value === '') return null;
-    if (value == null) return undefined;
-    return String(value);
+    return value;
   })
   @ValidateIf((_, value) => value !== null && value !== undefined)
-  @IsNumberString()
+  @IsNumber()
   startYear?: string | null;
 
   @ApiProperty({
@@ -66,9 +71,13 @@ export class CreateEducationDto {
     enum: Month,
     required: false,
   })
+  @Transform(({ value }: TransformFnParams): Month | null | undefined => {
+    if (value === '') return null;
+    return value;
+  })
+  @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsEnum(Month)
-  @IsOptional()
-  graduationMonth?: Month;
+  graduationMonth?: Month | null;
 
   @ApiProperty({
     description: 'Graduation year of study',
@@ -77,12 +86,20 @@ export class CreateEducationDto {
   })
   @Transform(({ value }: TransformFnParams): string | null | undefined => {
     if (value === '') return null;
-    if (value == null) return undefined;
-    return String(value);
+    return value;
   })
   @ValidateIf((_, value) => value !== null && value !== undefined)
-  @IsNumberString()
+  @IsNumber()
   graduationYear?: string | null;
+
+  @ApiProperty({
+    description: 'Is currently study here',
+    example: false,
+    required: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  isCurrent?: boolean;
 
   @ApiProperty({
     description: 'Degree name',
@@ -100,10 +117,9 @@ export class CreateEducationDto {
   })
   @Transform(({ value }: TransformFnParams): string | null | undefined => {
     if (value === '') return null;
-    if (value == null) return undefined;
     return String(value);
   })
   @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsNumberString()
-  gpa?: string | null;
+  gpa?: string;
 }

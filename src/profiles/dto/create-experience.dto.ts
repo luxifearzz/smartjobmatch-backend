@@ -1,12 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { Transform, TransformFnParams } from 'class-transformer';
 import {
   IsArray,
+  IsBoolean,
   IsDateString,
   IsNotEmpty,
   IsOptional,
   IsString,
-  Matches,
   ValidateIf,
 } from 'class-validator';
 
@@ -26,7 +26,6 @@ export class CreateExperienceDto {
     required: false,
   })
   @IsString()
-  @IsNotEmpty()
   @IsOptional()
   companyName?: string;
 
@@ -35,9 +34,8 @@ export class CreateExperienceDto {
     example: 'Developed software applications for clients',
     required: false,
   })
-  @IsString()
-  @IsNotEmpty()
   @IsOptional()
+  @IsString()
   summary?: string;
 
   @ApiProperty({
@@ -59,18 +57,33 @@ export class CreateExperienceDto {
     example: '2020-01-01',
     required: false,
   })
+  @Transform(({ value }: TransformFnParams): string | null | undefined =>
+    value === '' ? null : value,
+  )
   @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsDateString()
   @IsOptional()
-  startDate?: string;
+  startDate?: string | null;
 
   @ApiProperty({
     description: 'End date of the job',
     example: '2020-01-01',
     required: false,
   })
+  @Transform(({ value }: TransformFnParams): string | null | undefined =>
+    value === '' ? null : value,
+  )
   @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsDateString()
   @IsOptional()
-  endDate?: string;
+  endDate?: string | null;
+
+  @ApiProperty({
+    description: 'Is currently working here',
+    default: false,
+    required: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  isCurrent?: boolean;
 }

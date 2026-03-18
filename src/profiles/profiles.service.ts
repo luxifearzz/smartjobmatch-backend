@@ -55,6 +55,7 @@ export class ProfilesService {
     userId: string,
     resumeUrl: string,
     resumeOriginalName: string,
+    resumeFilePath: string,
   ) {
     try {
       return this.prisma.profile.update({
@@ -63,6 +64,7 @@ export class ProfilesService {
           resumeUrl,
           resumeFileName: resumeOriginalName,
           resumeUploadDate: new Date(),
+          resumeFilePath: resumeFilePath,
           isResumeAnalyzed: false,
         },
       });
@@ -114,6 +116,7 @@ export class ProfilesService {
             resumeFileName,
             resumeUploadDate: new Date(),
             resumeFilePath: filePath,
+            isResumeAnalyzed: true,
             resumeText,
             summary,
             userId,
@@ -130,6 +133,8 @@ export class ProfilesService {
             resumeUrl,
             resumeFileName,
             resumeUploadDate: new Date(),
+            resumeFilePath: filePath,
+            isResumeAnalyzed: true,
             resumeText,
             summary,
             interestedCategories: {
@@ -253,20 +258,14 @@ export class ProfilesService {
     });
   }
 
-  // TODO: update profile info here
   async update(userId: string, updateProfileDto: UpdateProfileDto) {
     try {
       return await this.prisma.profile.update({
         where: { userId },
         data: {
+          linkedInUrl: updateProfileDto.linkedInUrl,
+          githubUrl: updateProfileDto.githubUrl,
           summary: updateProfileDto.summary,
-          interestedCategories: updateProfileDto.interestedCategories?.length
-            ? {
-                connect: updateProfileDto.interestedCategories.map((name) => ({
-                  name,
-                })),
-              }
-            : undefined,
           user: {
             update: {
               profilePictureUrl: updateProfileDto.profilePictureUrl,

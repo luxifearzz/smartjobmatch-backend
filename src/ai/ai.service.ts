@@ -104,7 +104,7 @@ export class AiService implements OnModuleInit {
       7. Interested Categories: Suggest relevant job categories for this applicant based on the resume content as array of strings
       
       Notes:
-      - For dates: Use ISO 8601 format (YYYY-MM-DD). If date is not found, use null
+      - For dates: Use ISO 8601 format (YYYY-MM-DD).
       - For degree level: Use the degree name as specified in the resume
       - For skills: Only include skills that are useful for job applications (e.g., programming languages, foreign languages, technical skills, soft skills)
       - For summary: Write a brief summary about experience, key skills, and applicant's strengths (maximum 500 words)
@@ -182,13 +182,11 @@ export class AiService implements OnModuleInit {
               },
               startDate: {
                 type: 'string',
-                description:
-                  'Start date (ISO 8601 format: YYYY-MM-DD). Use null if not found',
+                description: 'Start date (ISO 8601 format: YYYY-MM-DD).',
               },
               endDate: {
                 type: 'string',
-                description:
-                  'End date (ISO 8601 format: YYYY-MM-DD). Use null if current job or not found',
+                description: 'End date (ISO 8601 format: YYYY-MM-DD).',
               },
             },
             required: ['jobTitle'],
@@ -212,7 +210,7 @@ export class AiService implements OnModuleInit {
               startMonth: {
                 type: 'string',
                 description: 'Education start month',
-                enum: [...Object.values(Month), 'null'],
+                enum: [...Object.values(Month)],
               },
               startYear: {
                 type: 'number',
