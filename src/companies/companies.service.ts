@@ -44,6 +44,39 @@ export class CompaniesService {
           },
         },
       },
+      orderBy: {
+        postedAt: 'desc',
+      },
+    },
+  } as const;
+
+  private readonly companyIncludeIsActive: Prisma.CompanyInclude = {
+    jobPosts: {
+      where: { isActive: true },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        salaryMin: true,
+        salaryMax: true,
+        currency: true,
+        isActive: true,
+        workplaceType: true,
+        postedAt: true,
+        location: true,
+        employmentType: true,
+        category: true,
+        applications: {
+          select: {
+            id: true,
+            status: true,
+            appliedAt: true,
+          },
+        },
+      },
+      orderBy: {
+        postedAt: 'desc',
+      },
     },
   } as const;
 
@@ -97,7 +130,7 @@ export class CompaniesService {
   async findOne(id: string) {
     const company = await this.prisma.company.findUnique({
       where: { id },
-      include: this.companyInclude,
+      include: this.companyIncludeIsActive,
     });
     if (!company) {
       throw new NotFoundException('Company not found.');

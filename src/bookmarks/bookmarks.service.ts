@@ -36,19 +36,73 @@ export class BookmarksService {
     }
   }
 
-  async findMy(userId: string, query: PaginationQueryDto) {
-    const { page = 1, limit = 10 } = query;
+  async findMy(userId: string, queryParams: PaginationQueryDto) {
+    const { query, page = 1, limit = 10 } = queryParams;
+    const tokens = query?.toLowerCase().split(' ').filter(Boolean);
 
     const skip = (page - 1) * limit;
 
+    const profile = await this.prisma.profile.findUnique({
+      where: { userId },
+    });
+
     const [data, total] = await Promise.all([
       this.prisma.bookmarkedJob.findMany({
-        where: { userId },
+        where: {
+          userId,
+          jobPost: {
+            isActive: true,
+            applications: {
+              none: {
+                profile: {
+                  userId,
+                },
+              },
+            },
+            ...(tokens &&
+              tokens.length > 0 && {
+                OR: [
+                  ...tokens.map(
+                    (token): Prisma.JobPostWhereInput => ({
+                      title: {
+                        contains: token,
+                        mode: Prisma.QueryMode.insensitive,
+                      },
+                    }),
+                  ),
+                  {
+                    category: {
+                      keywords: {
+                        hasSome: tokens,
+                      },
+                    },
+                  } as Prisma.JobPostWhereInput,
+                ],
+              }),
+          },
+        },
         skip,
         take: limit,
         orderBy: { savedAt: 'desc' },
         include: {
-          jobPost: true, // 👈 ดึงข้อมูลงานมาด้วย
+          jobPost: {
+            include: {
+              company: {
+                select: {
+                  name: true,
+                },
+              },
+              location: true,
+              aiAnalysisResults: {
+                where: {
+                  profile: {
+                    userId,
+                  },
+                  resumeUrlUsed: profile?.resumeUrl,
+                },
+              },
+            },
+          }, // 👈 ดึงข้อมูลงานมาด้วย
         },
       }),
       this.prisma.bookmarkedJob.count({
@@ -56,8 +110,10 @@ export class BookmarksService {
       }),
     ]);
 
+    const simplifiedData = data.map((bookmark) => bookmark.jobPost);
+
     return {
-      data,
+      data: simplifiedData,
       meta: {
         total,
         page,

@@ -81,7 +81,13 @@ export class UsersService {
 
     const [bookmarkedJobCount, profile] = await Promise.all([
       this.prisma.bookmarkedJob.count({
-        where: { userId },
+        where: {
+          userId,
+          jobPost: {
+            isActive: true,
+            applications: { none: { profile: { userId } } },
+          },
+        },
       }),
       this.prisma.profile.findUnique({ where: { userId } }),
     ]);

@@ -1,8 +1,16 @@
 import { Type } from 'class-transformer';
-import { IsInt, Min, Max, IsOptional } from 'class-validator';
+import { IsInt, Min, Max, IsOptional, IsString } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 export class PaginationQueryDto {
+  @ApiPropertyOptional({
+    description: 'search query',
+    example: 'developer',
+  })
+  @IsOptional()
+  @IsString()
+  query?: string;
+
   @ApiPropertyOptional({ example: 1, description: 'Page number' })
   @IsOptional()
   @Type(() => Number)

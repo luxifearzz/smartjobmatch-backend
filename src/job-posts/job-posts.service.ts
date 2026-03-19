@@ -466,7 +466,16 @@ export class JobPostsService {
 
     // 6. ดึงข้อมูลเต็มด้วย findMany (โค้ดเหมือนเดิม)
     const rawJobs = await this.prisma.jobPost.findMany({
-      where: { id: { in: sortedIds } },
+      where: {
+        id: { in: sortedIds },
+        applications: {
+          none: {
+            profile: {
+              userId,
+            },
+          },
+        },
+      },
       omit: {
         companyId: true,
         locationId: true,

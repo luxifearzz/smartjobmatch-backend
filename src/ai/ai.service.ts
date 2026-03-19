@@ -619,7 +619,7 @@ export class AiService implements OnModuleInit {
       resumeUrlUsed: resumeUrl,
       snapshottedEducation: JSON.stringify(eduSnapshotted),
       snapshottedExperience: JSON.stringify(expSnapshotted),
-      snapshottedSkills: JSON.stringify(skillsSnapshotted),
+      snapshottedSkills: skillsSnapshotted,
       jobPostId: item.jobId,
       profileId: item.profileId,
       triggeredByUserId,
