@@ -87,10 +87,11 @@ export class ProfilesController {
 
     // 4. สกัดข้อความด้วย AI
     const extractedText = await this.aiService.extractTextFromFile(fileBuffer);
+    const cleanedText = extractedText.replace(/\s+/g, ' ').trim();
 
     // Extract structured information from the text
     const jsonFromAi: ResumeDto = await this.aiService.extractResumeInfo({
-      rawText: extractedText,
+      rawText: cleanedText,
     });
 
     const profile = await this.profilesService.create(
@@ -98,7 +99,7 @@ export class ProfilesController {
       file.filename,
       file.originalname,
       file.path,
-      extractedText,
+      cleanedText,
       jsonFromAi,
     );
 
@@ -174,9 +175,10 @@ export class ProfilesController {
     const fileBuffer = fs.readFileSync(profileInfo.resumeFilePath);
 
     const extractedText = await this.aiService.extractTextFromFile(fileBuffer);
+    const cleanedText = extractedText.replace(/\s+/g, ' ').trim();
 
     const jsonFromAi: ResumeDto = await this.aiService.extractResumeInfo({
-      rawText: extractedText,
+      rawText: cleanedText,
     });
 
     const profile = await this.profilesService.create(
@@ -184,7 +186,7 @@ export class ProfilesController {
       profileInfo.resumeUrl,
       profileInfo.resumeFileName,
       profileInfo.resumeFilePath,
-      extractedText,
+      cleanedText,
       jsonFromAi,
     );
 
