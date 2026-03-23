@@ -468,13 +468,15 @@ export class JobPostsService {
     const rawJobs = await this.prisma.jobPost.findMany({
       where: {
         id: { in: sortedIds },
-        applications: {
-          none: {
-            profile: {
-              userId,
+        ...(userId && {
+          applications: {
+            none: {
+              profile: {
+                userId,
+              },
             },
           },
-        },
+        }),
       },
       omit: {
         companyId: true,

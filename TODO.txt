@@ -1,17 +1,17 @@
-ทำให้ register แล้วสร้าง profile instant และเพิ่มข้อมูลบาง field ของตาราง profile
+/ ทำให้ register แล้วสร้าง profile instant และเพิ่มข้อมูลบาง field ของตาราง profile
 
-เพิ่ม logic การเพิ่มเปลี่ยนลบ companies
+/ เพิ่ม logic การเพิ่มเปลี่ยนลบ companies
 
   NOW: 
-Education : I currently study here | Experience : I currently work here
-Employer flow
-Decide what strategy to use with employee analysis (heuristics, ...)
+/ Education : I currently study here | Experience : I currently work here
+/ Employer flow
 
-resume upload โดยไม่ต้อง analyze ได้
-เพิ่มตัวเช็คว่า resume ถูก analyze หรือยัง
-เพิ่มตัวเช็คเงื่อนไขว่าโปรไฟล์โดนเปลี่ยนมั้ยจากล่าสุด แล้วจึง analyze ใหม่
+/ resume upload โดยไม่ต้อง analyze ได้
+/ เพิ่มตัวเช็คว่า resume ถูก analyze หรือยัง
+O เพิ่มตัวเช็คเงื่อนไขว่าโปรไฟล์โดนเปลี่ยนมั้ยจากล่าสุด แล้วจึง analyze ใหม่
 
-upload resume 2 เก็บแค่ resume และ resume text ก่อน
-แล้วกด autofill ทีหลังได้ เมื่อกด จะ extractResumeInfo และ CreateProfile แก้ flag Profile.isResumeAnalyzed
+/ upload resume 2 เก็บแค่ resume และ resume text ก่อน
+  แล้วกด autofill ทีหลังได้ เมื่อกด จะ extractResumeInfo และ CreateProfile แก้ flag Profile.isResumeAnalyzed
 
-employer hide applicant ได้
+O Decide what strategy to use with employee analysis (heuristics, ...)
+O employer hide applicant ได้ (ว่างก็ทำ)

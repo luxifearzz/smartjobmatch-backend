@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform, TransformFnParams } from 'class-transformer';
 import { IsNotEmpty, IsOptional, IsString, IsUrl } from 'class-validator';
 
 export class CreateCompanyDto {
@@ -22,6 +23,9 @@ export class CreateCompanyDto {
     description: 'Company website',
     example: 'https://company.tech',
   })
+  @Transform(({ value }: TransformFnParams): string | undefined =>
+    typeof value === 'string' && value.trim() === '' ? undefined : value,
+  )
   @IsOptional()
   @IsUrl({}, { message: 'Please enter a valid company website URL' })
   website?: string;
@@ -30,6 +34,9 @@ export class CreateCompanyDto {
     description: 'Company logo URL',
     example: 'https://storage.googleapis.com/bucket/logo.png',
   })
+  @Transform(({ value }: TransformFnParams): string | undefined =>
+    typeof value === 'string' && value.trim() === '' ? undefined : value,
+  )
   @IsOptional()
   @IsUrl({}, { message: 'Please enter a valid company logo URL' })
   logoUrl?: string;
