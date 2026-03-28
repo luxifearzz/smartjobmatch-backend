@@ -154,6 +154,9 @@ export class JobRecommendationsService {
       const jobsInfo = batchJobs.map((job) => ({
         jobId: job.id,
         jobDescription: this.formatJobForAI(job),
+        skillWeight: job.skillWeight,
+        experienceWeight: job.experienceWeight,
+        educationWeight: job.educationWeight,
       }));
 
       return this.aiService.analyzeMultipleJobsForProfile(

@@ -1,7 +1,9 @@
 export class CandidateAiResponse {
   profileId!: string;
   aiScore!: number;
-  reasonForPoints!: { pointValue: number; reason: string }[];
+  skillsAnalysis!: { score: number; reason: string };
+  educationAnalysis!: { score: number; reason: string };
+  experienceAnalysis!: { score: number; reason: string };
   strengths!: string[];
   weaknesses!: string[];
   summary!: string;

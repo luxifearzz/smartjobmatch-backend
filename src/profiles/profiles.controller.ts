@@ -48,6 +48,13 @@ export class ProfilesController {
     private readonly prisma: PrismaService,
   ) {}
 
+  private cleaningString(str: string) {
+    return str
+      .replace(/[^\x20-\x7E\u0E00-\u0E7F\n\r\t]/g, '') // 1. กำจัดอักขระที่ไม่สามารถแสดงผลได้ (ขยะจาก PDF)
+      .replace(/\s+/g, ' ') // 2. ยุบช่องว่างและการขึ้นบรรทัดใหม่ที่ซ้ำซ้อน
+      .trim(); // 3. ตัดช่องว่างส่วนเกินหน้าและหลัง
+  }
+
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.APPLICANT)
@@ -87,7 +94,7 @@ export class ProfilesController {
 
     // 4. สกัดข้อความด้วย AI
     const extractedText = await this.aiService.extractTextFromFile(fileBuffer);
-    const cleanedText = extractedText.replace(/\s+/g, ' ').trim();
+    const cleanedText = this.cleaningString(extractedText);
 
     // Extract structured information from the text
     const jsonFromAi: ResumeDto = await this.aiService.extractResumeInfo({
@@ -149,11 +156,13 @@ export class ProfilesController {
     );
   }
 
-  @ApiOperation({ summary: 'Analyze Resume stored in DB and recommend jobs' })
-  @Get('analyze-resume')
+  @ApiOperation({
+    summary: 'Autofill Resume data stored in database to user profile',
+  })
+  @Post('autofill')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.APPLICANT)
-  async analyzeResume(@Req() req: Request & { user: UserJwtDto }) {
+  async autofill(@Req() req: Request & { user: UserJwtDto }) {
     const userId = req.user.sub;
 
     const profileInfo = await this.prisma.profile.findFirstOrThrow({
@@ -175,13 +184,13 @@ export class ProfilesController {
     const fileBuffer = fs.readFileSync(profileInfo.resumeFilePath);
 
     const extractedText = await this.aiService.extractTextFromFile(fileBuffer);
-    const cleanedText = extractedText.replace(/\s+/g, ' ').trim();
+    const cleanedText = this.cleaningString(extractedText);
 
     const jsonFromAi: ResumeDto = await this.aiService.extractResumeInfo({
       rawText: cleanedText,
     });
 
-    const profile = await this.profilesService.create(
+    return await this.profilesService.create(
       userId,
       profileInfo.resumeUrl,
       profileInfo.resumeFileName,
@@ -189,10 +198,18 @@ export class ProfilesController {
       cleanedText,
       jsonFromAi,
     );
+  }
 
-    await this.jobRecommendationsService.recommendJobsFullSystem(req.user.sub);
-
-    return profile;
+  @ApiOperation({
+    summary: 'Analyze profile data stored in DB and recommend jobs',
+  })
+  @Get('analyze-resume')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.APPLICANT)
+  async analyzeResume(@Req() req: Request & { user: UserJwtDto }) {
+    return await this.jobRecommendationsService.recommendJobsFullSystem(
+      req.user.sub,
+    );
   }
 
   @Get()

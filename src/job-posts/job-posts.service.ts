@@ -387,7 +387,18 @@ export class JobPostsService {
   }
 
   async findAll(userId: string | undefined, dto: FindAllJobsDto) {
-    const { query, page = 1, limit = 20 } = dto;
+    // 1. รับค่าตัวแปร filter เพิ่มเติมมาจาก dto
+    const {
+      query,
+      location,
+      workplaceType, // String: 'ON_SITE', 'HYBRID', 'REMOTE'
+      employmentType, // String: 'Full-time', 'Part-time', 'Contract'
+      salaryMin, // Number
+      salaryMax, // Number
+      page = 1,
+      limit = 20,
+    } = dto;
+
     const tokens = query?.toLowerCase().split(' ').filter(Boolean);
 
     // คำนวณจุดเริ่มต้น (Offset)
@@ -407,37 +418,83 @@ export class JobPostsService {
 
     const hasValidResumeForScore = Boolean(profileId && resumeUrl);
 
-    // 1. สร้าง Array เก็บเงื่อนไข WHERE พื้นฐาน
+    // สร้าง Array เก็บเงื่อนไข WHERE พื้นฐาน
     const conditions: Prisma.Sql[] = [Prisma.sql`jp."isActive" = true`];
 
-    // 2. ตัวแปรสำหรับ JOIN ตาราง Category (จะทำงานก็ต่อเมื่อมีการพิมพ์ค้นหา)
+    // --- Dynamic JOINs ---
     let categoryJoin = Prisma.empty;
+    let locationJoin = Prisma.empty;
+    let applicationJoin = Prisma.empty;
+    let employmentTypeJoin = Prisma.empty; // สำหรับ JOIN หาชื่อของ EmploymentType
 
+    // A. เงื่อนไขค้นหาด้วย Query (Keywords)
     if (tokens && tokens.length > 0) {
-      // นำตาราง Category เข้ามา JOIN เพื่อให้สามารถค้นหา keywords ได้
       categoryJoin = Prisma.sql`LEFT JOIN "Category" c ON jp."categoryId" = c.id`;
-
-      // สร้างเงื่อนไขค้นหา Title (ใช้ ILIKE เพื่อไม่สนตัวพิมพ์เล็ก/ใหญ่)
       const titleConditions = tokens.map(
         (token) => Prisma.sql`jp.title ILIKE ${'%' + token + '%'}`,
       );
-
-      // รวมเงื่อนไข: (title มีคำค้นหา OR category มี keywords ที่ตรงกัน)
-      // หมายเหตุ: c.keywords && ARRAY[...]::text[] คือคำสั่งของ Postgres ที่ทำหน้าที่เหมือน hasSome ของ Prisma
       conditions.push(Prisma.sql`(
-            ${Prisma.join(titleConditions, ' OR ')} 
-            OR c.keywords && ARRAY[${Prisma.join(tokens)}]::text[]
-        )`);
+          ${Prisma.join(titleConditions, ' OR ')} 
+          OR c.keywords && ARRAY[${Prisma.join(tokens)}]::text[]
+      )`);
     }
 
-    // 3. นำเงื่อนไขทั้งหมดมาประกอบรวมกันด้วย AND
+    // B. เงื่อนไขค้นหาด้วย Location
+    if (location && location.trim() !== '') {
+      const locSearch = `%${location.trim()}%`;
+      locationJoin = Prisma.sql`LEFT JOIN "Location" l ON jp."locationId" = l.id`;
+      conditions.push(Prisma.sql`(
+          l.city ILIKE ${locSearch} OR 
+          l.province ILIKE ${locSearch} OR 
+          l.country ILIKE ${locSearch}
+      )`);
+    }
+
+    // --- (NEW) เงื่อนไขการ Filter เพิ่มเติม ---
+
+    // C. Filter ด้วย Workplace Type (ENUM String)
+    if (workplaceType) {
+      // เนื่องจาก workplaceType ใน Prisma Schema เป็น Enum จะถูกเก็บเป็น String ใน PostgreSQL
+      // ใช้ตัวแปรโดยตรงได้เลย (ระวังเรื่องการรับค่าจาก DTO ต้องตรงกับ Enum เช่น 'ON_SITE')
+      // ถ้ามีการส่งค่าแบบ Type-safe จาก DTO มาแล้ว สามารถใช้ cast `::"WorkplaceType"` ได้
+      conditions.push(Prisma.sql`jp."workplaceType"::text = ${workplaceType}`);
+    }
+
+    // D. Filter ด้วย Employment Type (ต้อง JOIN กับตาราง EmploymentType เพื่อดึงชื่อ)
+    if (employmentType && employmentType.trim() !== '') {
+      employmentTypeJoin = Prisma.sql`LEFT JOIN "EmploymentType" et ON jp."employmentTypeId" = et.id`;
+      conditions.push(Prisma.sql`et.name = ${employmentType}`);
+    }
+
+    // E. Filter ด้วย Salary (เงินเดือน)
+    if (salaryMin !== undefined) {
+      // กรองงานที่ให้เงินเดือนสูงสุด (salaryMax) มากกว่าหรือเท่ากับเงินเดือนขั้นต่ำที่ผู้ใช้ต้องการ
+      conditions.push(Prisma.sql`jp."salaryMax" >= ${salaryMin}`);
+    }
+    if (salaryMax !== undefined) {
+      // กรองงานที่ให้เงินเดือนขั้นต่ำ (salaryMin) น้อยกว่าหรือเท่ากับเงินเดือนสูงสุดที่ผู้ใช้รับได้
+      conditions.push(Prisma.sql`jp."salaryMin" <= ${salaryMax}`);
+    }
+
+    // --- จบเงื่อนไขการ Filter ---
+
+    // F. เงื่อนไข "ไม่รวมงานที่สมัครไปแล้ว"
+    if (userId && profileId) {
+      applicationJoin = Prisma.sql`LEFT JOIN "Application" app ON jp.id = app."jobPostId" AND app."profileId" = ${profileId}`;
+      conditions.push(Prisma.sql`app.id IS NULL`);
+    }
+
+    // นำเงื่อนไขทั้งหมดมาประกอบรวมกันด้วย AND
     const whereClause = Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}`;
 
-    // 4. ค้นหา ID และเรียงลำดับ
+    // 2. ค้นหา ID และเรียงลำดับ
     const sortedIdsResult = await this.prisma.$queryRaw<{ id: string }[]>`
         SELECT jp.id
         FROM "JobPost" jp
         ${categoryJoin}
+        ${locationJoin}
+        ${employmentTypeJoin}
+        ${applicationJoin}
         LEFT JOIN "AiAnalysisResult" aar 
             ON jp.id = aar."jobPostId" 
             AND aar."profileId" = ${profileId || null}
@@ -453,30 +510,22 @@ export class JobPostsService {
     if (sortedIds.length === 0)
       return { data: [], meta: { total: 0, page, limit, totalPages: 0 } };
 
-    // 5. Query นับจำนวนทั้งหมด (สำหรับ Pagination) โดยใช้เงื่อนไขเดียวกัน
+    // 3. Query นับจำนวนทั้งหมด (สำหรับ Pagination)
     const totalCountResult = await this.prisma.$queryRaw<{ count: bigint }[]>`
         SELECT COUNT(jp.id) as count
         FROM "JobPost" jp
         ${categoryJoin}
+        ${locationJoin}
+        ${employmentTypeJoin}
+        ${applicationJoin}
         ${whereClause}
     `;
     const totalCount = Number(totalCountResult[0].count);
 
-    console.log('--- HERE --- :', hasValidResumeForScore, profileId, resumeUrl);
-
-    // 6. ดึงข้อมูลเต็มด้วย findMany (โค้ดเหมือนเดิม)
+    // 4. ดึงข้อมูลเต็มด้วย findMany
     const rawJobs = await this.prisma.jobPost.findMany({
       where: {
         id: { in: sortedIds },
-        ...(userId && {
-          applications: {
-            none: {
-              profile: {
-                userId,
-              },
-            },
-          },
-        }),
       },
       omit: {
         companyId: true,
@@ -494,7 +543,7 @@ export class JobPostsService {
       },
     });
 
-    // 7. จัดเรียงข้อมูลกลับให้ตรงกับลำดับ ID ที่ Database คืนค่ามา
+    // 5. จัดเรียงข้อมูลกลับให้ตรงกับลำดับ ID
     const orderedJobs = sortedIds
       .map((id) => rawJobs.find((job) => job.id === id))
       .filter(Boolean);
@@ -577,7 +626,9 @@ export class JobPostsService {
                 aiScore: true,
                 strengths: true,
                 weaknesses: true,
-                reasonForPoints: true,
+                skillsAnalysis: true,
+                experienceAnalysis: true,
+                educationAnalysis: true,
                 summary: true,
                 resumeUrlUsed: true,
                 snapshottedEducation: true,

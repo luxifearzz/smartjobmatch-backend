@@ -2,7 +2,9 @@ export class CreateAiAnalysisResultDto {
   aiScore!: number;
   strengths!: string[];
   weaknesses!: string[];
-  reasonForPoints!: { pointValue: number; reason: string }[];
+  skillsAnalysis!: { score: number; reason: string };
+  experienceAnalysis!: { score: number; reason: string };
+  educationAnalysis!: { score: number; reason: string };
   summary!: string;
   modelVersion!: string;
   resumeTextUsed!: string;

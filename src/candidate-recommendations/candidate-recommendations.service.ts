@@ -90,19 +90,28 @@ export class CandidateRecommendationsService {
       throw new Error('User is not a member of the company that owns the job.');
     }
 
-    const prompt = `Calculate a Match Score for the job "${job.title}" for the company "${userCompany.name}" and the following candidate profiles.
-    ==================== Job Description ====================
-    Job Description: ${job.description}
-    Required Skills: ${job.skillRequirements.map((s) => s.skill.name).join(', ')}
-    Required Education: ${job.educationRequirements
-      .map((r) => `${r.degreeLevel.name} in ${r.fieldOfStudy}`)
-      .join(', ')}
-    ${job.employmentType && `Required Employment Type: ${job.employmentType.name}`}
-    ${job.experienceLevel && `Required Experience Level: ${job.experienceLevel.name}`}
-    Category: ${job.category.name}
-    Weights: Skill=${job.skillWeight}, Exp=${job.experienceWeight}, Edu=${job.educationWeight}
-    ==================== Candidate Profiles ====================
-    `;
+    const prompt = `
+You are an Expert Senior Recruiter and AI Talent Analyst. Your task is to evaluate an ARRAY of candidate profiles against ONE Job Description simultaneously.
+
+### BATCH PROCESSING CONSTRAINTS:
+1. You MUST evaluate EVERY candidate profile provided in the profiles array against the single job description.
+2. Your response must be an ARRAY of JSON objects, containing the exact same number of elements as the input profiles array.
+3. Crucially, each evaluation object MUST include the exact 'profileId' corresponding to the candidate being evaluated. Do not alter or mix up the profile IDs.
+
+### REASONING & SCORING GUIDELINES:
+For each candidate evaluation (skills, education, experience):
+- Always generate the 'reason' logically in English FIRST, then assign a 'score' (0-100) based on that reason. (100=Perfect, 75=Strong, 50=Partial, <50=Weak).
+- Provide up to 3 strengths, up to 3 weaknesses, and a 2-sentence summary tailored specifically to how THAT particular candidate fits the job.
+
+### CONTEXT:
+[JOB DESCRIPTION]
+"""
+${JSON.stringify(job)}
+"""
+
+[CANDIDATES TO ANALYZE (ARRAY)]
+"""
+`;
 
     // * find candidate that are interested in the job category & have resume & not applied to the job
     const candidate: CandidateDataDto[] = await this.prisma.profile.findMany({
@@ -188,26 +197,49 @@ export class CandidateRecommendationsService {
             description: 'Unique identifier for the candidate profile',
             enum: [],
           },
-          reasonForPoints: {
-            type: 'array',
-            description:
-              'List of reasons for each point increase or point reduction. max score is 100. calculate with skill weight, exp weight, edu weight',
-            items: {
-              type: 'object',
-              description:
-                'Value and reason for point increase or point reduction',
-              properties: {
-                pointValue: {
-                  type: 'number',
-                  description:
-                    'Point value that was increased or reduced (positive or negative)',
-                },
-                reason: {
-                  type: 'string',
-                  description: 'Reason for point increase or point reduction',
-                },
+          skillsAnalysis: {
+            type: 'object',
+            properties: {
+              score: {
+                type: 'number',
+                description:
+                  'Score out of 100 based strictly on skill matching.',
+              },
+              reason: {
+                type: 'string',
+                description: 'Explanation for the skill score in English.',
               },
             },
+            required: ['score', 'reason'],
+          },
+          educationAnalysis: {
+            type: 'object',
+            properties: {
+              score: {
+                type: 'number',
+                description: 'Score out of 100 based on education matching.',
+              },
+              reason: {
+                type: 'string',
+                description: 'Explanation for the education score in English.',
+              },
+            },
+            required: ['score', 'reason'],
+          },
+          experienceAnalysis: {
+            type: 'object',
+            properties: {
+              score: {
+                type: 'number',
+                description:
+                  'Score out of 100 based on years and relevance of experience.',
+              },
+              reason: {
+                type: 'string',
+                description: 'Explanation for the experience score in English.',
+              },
+            },
+            required: ['score', 'reason'],
           },
           strengths: {
             type: 'array',
@@ -230,7 +262,9 @@ export class CandidateRecommendationsService {
         },
         required: [
           'profileId',
-          'reasonForPoints',
+          'skillsAnalysis',
+          'educationAnalysis',
+          'experienceAnalysis',
           'strengths',
           'weaknesses',
           'summary',
@@ -243,7 +277,12 @@ export class CandidateRecommendationsService {
       const profiles = batch
         .map((c) => this.generateProfileSummary(c))
         .join('\n');
-      const fullPrompt = `${prompt}${profiles}`;
+      const fullPrompt = `
+${prompt}
+${profiles}
+"""
+Process the batch evaluation and return the JSON array now.
+`;
       if (
         responseSchema.type === 'array' &&
         responseSchema.items.type === 'object' &&
@@ -261,10 +300,10 @@ export class CandidateRecommendationsService {
       .flat()
       .map((res) => ({
         ...res,
-        aiScore: res.reasonForPoints.reduce(
-          (acc, curr) => acc + curr.pointValue,
-          0,
-        ),
+        aiScore:
+          (res.skillsAnalysis.score * job.skillWeight) / 100 +
+          (res.experienceAnalysis.score * job.experienceWeight) / 100 +
+          (res.educationAnalysis.score * job.educationWeight) / 100,
       }));
 
     const profiles = await this.prisma.profile.findMany({
@@ -328,7 +367,9 @@ export class CandidateRecommendationsService {
         aiScore: res.aiScore,
         strengths: res.strengths,
         weaknesses: res.weaknesses,
-        reasonForPoints: res.reasonForPoints,
+        skillsAnalysis: res.skillsAnalysis,
+        experienceAnalysis: res.experienceAnalysis,
+        educationAnalysis: res.educationAnalysis,
         summary: res.summary,
         modelVersion: this.aiService.getModel(),
         resumeTextUsed: profileIdMap.get(res.profileId)!.resumeText!,
@@ -403,7 +444,9 @@ export class CandidateRecommendationsService {
             aiScore: true,
             strengths: true,
             weaknesses: true,
-            reasonForPoints: true,
+            skillsAnalysis: true,
+            experienceAnalysis: true,
+            educationAnalysis: true,
             summary: true,
             resumeTextUsed: true,
             resumeUrlUsed: true,
@@ -420,8 +463,15 @@ export class CandidateRecommendationsService {
       },
     });
 
+    const filtered = candidates.map((profile) => ({
+      ...profile,
+      aiAnalysisResults: profile.aiAnalysisResults.filter(
+        (ai) => ai.resumeUrlUsed === profile.resumeUrl,
+      ),
+    }));
+
     // TODO: if everything in finished, return something
-    return candidates.sort((a, b) => {
+    return filtered.sort((a, b) => {
       const bScore =
         b.aiAnalysisResults.length > 0 ? b.aiAnalysisResults[0].aiScore : 0;
       const aScore =

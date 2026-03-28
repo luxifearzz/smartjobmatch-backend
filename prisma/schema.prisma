@@ -42,13 +42,6 @@ enum WorkplaceType {
   REMOTE
 }
 
-// Enum สำหรับประเภทของการแจ้งเตือน
-enum NotificationType {
-  NEW_APPLICATION // สำหรับ Employer: มีคนสมัครงานใหม่
-  APPLICATION_STATUS_UPDATE // สำหรับ Applicant: สถานะใบสมัครของคุณเปลี่ยนไป
-  NEW_JOB_MATCH // สำหรับ Applicant: มีงานใหม่ที่ตรงกับโปรไฟล์คุณ
-}
-
 enum Month {
   JANUARY
   FEBRUARY
@@ -73,7 +66,6 @@ model User {
   id                String  @id @default(uuid())
   email             String  @unique
   password          String?
-  googleId          String?
   profilePictureUrl String?
 
   firstName String?
@@ -89,7 +81,6 @@ model User {
 
   profile               Profile?
   applicationsTriggered AiAnalysisResult[]
-  notification          Notification[]
   bookmarkedJobs        BookmarkedJob[]
 }
 
@@ -251,10 +242,10 @@ model Category {
   profiles Profile[]
 }
 
-// ตารางเก็บประเภทการจ้างงาน (e.g., Full-time, Part-time)
+// ตารางเก็บประเภทการจ้างงาน
 model EmploymentType {
   id   String @id @default(uuid())
-  name String @unique
+  name String @unique // ENUM (Full-time, Part-time, Contract)
 
   jobPosts JobPost[]
 }
@@ -270,7 +261,7 @@ model ExperienceLevel {
 // ตารางเก็บระดับวุฒิการศึกษา (e.g., ปริญญาตรี, ปริญญาโท)
 model DegreeLevel {
   id        String   @id @default(uuid())
-  code      String   @unique
+  code      String   @unique // ENUM (BACHELOR, MASTER, DOCTORAL, PRIMARY, SECONDARY)
   name      String
   createdAt DateTime @default(now())
 
@@ -333,16 +324,25 @@ model Application {
 
 // ตารางเก็บผลการวิเคราะห์เชิงลึกด้วย AI (Gemini)
 model AiAnalysisResult {
-  id              String   @id @default(uuid())
-  aiScore         Int
-  strengths       Json     @db.JsonB
-  weaknesses      Json     @db.JsonB
-  reasonForPoints Json     @db.JsonB
-  summary         String   @db.Text
-  modelVersion    String
-  createdAt       DateTime @default(now())
+  id String @id @default(uuid())
 
-  resumeTextUsed String? @db.Text // (แก้ไขจาก JsonB เป็น Text)
+  // คะแนนสุทธิที่ Backend เป็นคนคำนวณ (Int หรือ Float ก็ได้)
+  aiScore Int
+
+  // --- เก็บข้อมูลเป็นหมวดหมู่ (คะแนนเต็ม 100 + เหตุผล) ---
+  skillsAnalysis     Json @db.JsonB // { score: 80, reason: "..." }
+  educationAnalysis  Json @db.JsonB // { score: 100, reason: "..." }
+  experienceAnalysis Json @db.JsonB // { score: 50, reason: "..." }
+
+  // --- สรุปภาพรวม ---
+  strengths  Json   @db.JsonB // Array ของข้อดี
+  weaknesses Json   @db.JsonB // Array ของข้อเสีย
+  summary    String @db.Text // สรุปภาพรวมสั้นๆ
+
+  modelVersion String
+  createdAt    DateTime @default(now())
+
+  resumeTextUsed String? @db.Text
   resumeUrlUsed  String?
 
   snapshottedEducation  Json? @db.JsonB
@@ -358,20 +358,6 @@ model AiAnalysisResult {
   triggeredByUserId String
 
   Application Application?
-}
-
-// ตารางสำหรับเก็บข้อมูลการแจ้งเตือน
-model Notification {
-  id        String           @id @default(uuid())
-  message   String           @db.Text // ข้อความที่จะแสดง
-  isRead    Boolean          @default(false) // สถานะว่าอ่านแล้วหรือยัง
-  type      NotificationType // ประเภทของการแจ้งเตือน
-  linkUrl   String? // URL ที่จะพาไปเมื่อคลิก (e.g., /applications/123)
-  createdAt DateTime         @default(now())
-
-  // ความสัมพันธ์: การแจ้งเตือนนี้เป็นของใคร
-  recipient   User   @relation(fields: [recipientId], references: [id], onDelete: Cascade)
-  recipientId String
 }
 
 model BookmarkedJob {

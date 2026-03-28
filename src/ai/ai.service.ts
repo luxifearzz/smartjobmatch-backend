@@ -23,6 +23,77 @@ import { ResumeDto } from './dto/resume.dto';
 export class AiService implements OnModuleInit {
   private client!: GoogleGenAI;
   private model: string = 'gemini-2.5-flash';
+  private readonly matchScoreResponseSchema: ResponseObjectSchema = {
+    type: 'object',
+    properties: {
+      skillsAnalysis: {
+        type: 'object',
+        properties: {
+          score: {
+            type: 'number',
+            description: 'Score out of 100 based strictly on skill matching.',
+          },
+          reason: {
+            type: 'string',
+            description: 'Explanation for the skill score in English.',
+          },
+        },
+        required: ['score', 'reason'],
+      },
+      educationAnalysis: {
+        type: 'object',
+        properties: {
+          score: {
+            type: 'number',
+            description: 'Score out of 100 based on education matching.',
+          },
+          reason: {
+            type: 'string',
+            description: 'Explanation for the education score in English.',
+          },
+        },
+        required: ['score', 'reason'],
+      },
+      experienceAnalysis: {
+        type: 'object',
+        properties: {
+          score: {
+            type: 'number',
+            description:
+              'Score out of 100 based on years and relevance of experience.',
+          },
+          reason: {
+            type: 'string',
+            description: 'Explanation for the experience score in English.',
+          },
+        },
+        required: ['score', 'reason'],
+      },
+      strengths: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Top 3 strengths of the candidate.',
+      },
+      weaknesses: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Top 3 weaknesses or missing qualifications.',
+      },
+      summary: {
+        type: 'string',
+        description:
+          'Overall executive summary of the match (max 2 sentences).',
+      },
+    },
+    required: [
+      'skillsAnalysis',
+      'educationAnalysis',
+      'experienceAnalysis',
+      'strengths',
+      'weaknesses',
+      'summary',
+    ],
+  };
 
   getModel() {
     return this.model;
@@ -92,26 +163,21 @@ export class AiService implements OnModuleInit {
     extractResumeInfoDto: ExtractResumeInfoDto,
   ): Promise<ResumeDto> {
     const prompt = `
-      Extract information from the following resume and convert it to JSON according to the specified structure.
-      
-      Information to extract:
-      1. Personal information (User table): First name, last name, phone number
-      2. Profile summary (Profile table): Summary of experience and key skills
-      3. Work experience (Experience table): Job title, company, summary, descriptions(array of strings), start date, end date (if available). not include personal project
-      4. Education (Education table): University, field of study, start month, start year, graduation month, graduation year, degree level code enum(['BACHELOR', 'MASTER', 'DOCTORATE', 'PRIMARY', 'SECONDARY']), degree name (e.g., Bachelor's of Science), gpa(if available).
-      5. Skills: List all hard skills found (e.g., Programming, Data Science, Marketing)
-      6. Soft Skills: List all soft skills found (e.g., Communication, Leadership, Problem Solving)
-      7. Interested Categories: Suggest relevant job categories for this applicant based on the resume content as array of strings
-      
-      Notes:
-      - For dates: Use ISO 8601 format (YYYY-MM-DD).
-      - For degree level: Use the degree name as specified in the resume
-      - For skills: Only include skills that are useful for job applications (e.g., programming languages, foreign languages, technical skills, soft skills)
-      - For summary: Write a brief summary about experience, key skills, and applicant's strengths (maximum 500 words)
-      
-      Resume text:
-      ${extractResumeInfoDto.rawText}
-    `;
+You are an Elite HR Data Extraction AI. Your primary task is to extract factual information from the provided candidate's resume and format it strictly according to the requested JSON schema.
+
+### EXPLICIT CONSTRAINTS & RULES:
+1. EXTRACT ONLY EXPLICIT FACTS: Do not infer, guess, or make up any information that is not explicitly written in the resume.
+2. MISSING DATA HANDLING: If a specific piece of information (e.g., phone number, soft skills, specific dates) is not found, DO NOT include that key in the output, or return an empty array if the expected type is an array. NEVER use placeholder strings like 'NULL', 'N/A', 'Unknown', or 'Not Mentioned'.
+3. DATE FORMATTING: Ensure all dates (startDate, endDate) are formatted as ISO 8601 (YYYY-MM-DD) if the exact day is known, or default to the first day of the month (YYYY-MM-01) if only the month and year are provided.
+4. CATEGORIZATION: For 'degreeLevelCode' and 'interestedCategories', strictly map the extracted data to the provided ENUM values.
+
+### CONTEXT (RAW RESUME TEXT):
+"""
+${extractResumeInfoDto.rawText}
+"""
+
+Extract the data and return the structured JSON object now.
+`;
 
     const [categoryListObj, DEGREE_LEVEL_CODE_OBJ] = await Promise.all([
       this.enumsService.findAllCategories(),
@@ -264,15 +330,13 @@ export class AiService implements OnModuleInit {
           },
         },
       },
+      // บังคับแค่ข้อมูลที่จำเป็นจริงๆ ในการสร้าง Record เบื้องต้น
       required: [
-        'firstName',
-        'lastName',
-        'summary',
+        // 'firstName',
+        // 'lastName',
         'experiences',
         'educations',
         'skills',
-        'softSkills',
-        'interestedCategories',
       ],
     };
 
@@ -315,90 +379,77 @@ export class AiService implements OnModuleInit {
         jobId: analyzeJobMatchingDto.jobId,
         profileId: analyzeJobMatchingDto.profileId,
         aiScore: existedAnalysisResult.aiScore,
+        skillsAnalysis: { score: 0, reason: '' },
+        educationAnalysis: { score: 0, reason: '' },
+        experienceAnalysis: { score: 0, reason: '' },
         strengths: [],
         weaknesses: [],
-        reasonForPoints: [],
         summary: existedAnalysisResult.summary,
       };
 
+    // TODO: change prompt to match new responseSchema
     const prompt = `
-      Analyze the suitability between the "applicant" and the "job position".
+You are an Expert Senior Recruiter and AI Talent Analyst. Your task is to strictly evaluate a candidate's profile against a Job Description and provide a comprehensive, structured analysis.
 
-      IMPORTANT: Use the following weight distribution when computing the final aiScore (0-100):
-      - Skills weight: ${analyzeJobMatchingDto.skillWeight}%
-      - Education weight: ${analyzeJobMatchingDto.educationWeight}%
-      - Experience weight: ${analyzeJobMatchingDto.experienceWeight}%
+### CHAIN-OF-THOUGHT REASONING & SCORING GUIDELINES:
+For each core category ('skillsAnalysis', 'educationAnalysis', 'experienceAnalysis'):
+1. Step 1 (Reasoning): First, analyze the candidate's qualifications against the job requirements. Write a concise, logical explanation in the 'reason' field in English.
+2. Step 2 (Scoring): Based on your reasoning, assign a 'score' from 0 to 100.
+   - 100: Perfect match (Exceeds all requirements)
+   - 75-99: Strong match (Meets most key requirements)
+   - 50-74: Partial match (Meets some requirements, needs training)
+   - 1-49: Weak match (Lacks fundamental requirements)
+   - 0: Completely irrelevant
 
-      The three weights always sum to 100. Skills, education, and experience
-      should influence the score proportionally to these weights.
+### EXPLICIT CONSTRAINTS:
+- 'strengths': List exactly the top 3 strengths as concise strings.
+- 'weaknesses': List up to 3 missing qualifications or areas for improvement.
+- 'summary': Write a maximum 2-sentence executive summary of the overall match.
 
-      Applicant profile (already preprocessed text summary):
-      ${analyzeJobMatchingDto.applicantSummary}
+### CONTEXT:
+[JOB DESCRIPTION]
+"""
+${analyzeJobMatchingDto.jobDescription}
+"""
 
-      Job details (already preprocessed text summary, including required skills and weights):
-      ${analyzeJobMatchingDto.jobDescription}
-      
-      Return JSON with the following fields:
-      - strengths (array of strengths)
-      - weaknesses (array of areas for improvement)
-      - reasonForPoints (array of reasons for each points given or deducted) weight by skill, experience, and education weight number. max score is 100.
-      - summary (analysis summary)
-    `;
+[CANDIDATE PROFILE]
+"""
+${analyzeJobMatchingDto.applicantSummary}
+"""
 
-    const responseSchema: ResponseObjectSchema = {
-      type: 'object',
-      properties: {
-        strengths: {
-          type: 'array',
-          description: 'List of strengths',
-          items: {
-            type: 'string',
-          },
-        },
-        weaknesses: {
-          type: 'array',
-          description: 'List of areas for improvement',
-          items: {
-            type: 'string',
-          },
-        },
-        reasonForPoints: {
-          type: 'array',
-          description: 'List of reasons for each points given or deducted. ',
-          items: {
-            type: 'object',
-            description: 'Reason for points',
-            properties: {
-              pointValue: {
-                type: 'number',
-                description: 'Points given or deducted.',
-              },
-              reason: {
-                type: 'string',
-                description: 'Reason for points given or deducted.',
-              },
-            },
-          },
-        },
-        summary: {
-          type: 'string',
-          description: 'Analysis summary',
-        },
-      },
-      required: ['strengths', 'reasonForPoints', 'weaknesses', 'summary'],
-    };
+Evaluate the candidate and return the structured JSON object now.
+`;
+
+    const responseSchema: ResponseObjectSchema = this.matchScoreResponseSchema;
 
     const result = (await this.askAi(
       prompt,
       responseSchema,
     )) as AnalyzeResultDto;
 
-    result.aiScore = result.reasonForPoints.reduce(
-      (acc, curr) => acc + curr.pointValue,
-      0,
-    );
+    result.aiScore =
+      (result.skillsAnalysis.score * analyzeJobMatchingDto.skillWeight) / 100 +
+      (result.educationAnalysis.score * analyzeJobMatchingDto.educationWeight) /
+        100 +
+      (result.experienceAnalysis.score *
+        analyzeJobMatchingDto.experienceWeight) /
+        100;
     result.jobId = analyzeJobMatchingDto.jobId; // Attach jobId for later reference
     result.profileId = analyzeJobMatchingDto.profileId; // Attach profileId for later reference
+
+    console.log(`
+PROMPT:
+${prompt}
+===
+RESPONSE:
+${JSON.stringify(result, null, 2)}
+===
+AI Skills score: ${result.skillsAnalysis.score} (weight ${analyzeJobMatchingDto.skillWeight}%)
+AI Education score: ${result.educationAnalysis.score} (weight ${analyzeJobMatchingDto.educationWeight}%)
+AI Experience score: ${result.experienceAnalysis.score} (weight ${analyzeJobMatchingDto.experienceWeight}%)
+-
+Final Score after weighted: ${result.aiScore}
+`);
 
     const profileData = await this.prisma.profile.findUniqueOrThrow({
       where: {
@@ -440,7 +491,9 @@ export class AiService implements OnModuleInit {
       aiScore: result.aiScore,
       strengths: result.strengths,
       weaknesses: result.weaknesses,
-      reasonForPoints: result.reasonForPoints,
+      skillsAnalysis: result.skillsAnalysis,
+      experienceAnalysis: result.experienceAnalysis,
+      educationAnalysis: result.educationAnalysis,
       summary: result.summary,
       modelVersion: this.model,
       resumeTextUsed: analyzeJobMatchingDto.applicantSummary,
@@ -464,7 +517,13 @@ export class AiService implements OnModuleInit {
     profileId: string,
     resumeUrl: string,
     profile: string,
-    jobsInfo: { jobId: string; jobDescription: string }[],
+    jobsInfo: {
+      jobId: string;
+      jobDescription: string;
+      skillWeight: number;
+      educationWeight: number;
+      experienceWeight: number;
+    }[],
   ): Promise<AnalyzeResultDto[]> {
     const preResults = await this.prisma.aiAnalysisResult.findMany({
       where: {
@@ -480,22 +539,44 @@ export class AiService implements OnModuleInit {
     );
     const jobsIdList = jobsToAnalyze.map((job) => job.jobId);
 
-    const prompt = `Analyze the suitability between the "applicant" and each "job position" in the list of job positions.
+    const prompt = `
+You are an Expert Senior Recruiter and AI Talent Analyst. Your task is to evaluate ONE candidate's profile against an ARRAY of Job Descriptions simultaneously.
 
-    Applicant profile (already preprocessed text summary):
-    ${profile}
+### BATCH PROCESSING CONSTRAINTS:
+1. You MUST evaluate the candidate against EVERY job provided in the jobs array.
+2. Your response must be an ARRAY of JSON objects, containing the exact same number of elements as the input jobs array.
+3. Crucially, each evaluation object MUST include the exact 'jobId' corresponding to the job being evaluated. Do not alter or mix up the job IDs.
 
-    Job details (already preprocessed text summary, including required skills and weights):
-    ${jobsToAnalyze.map((job) => JSON.stringify(job)).join('\n\n')}
+### REASONING & SCORING GUIDELINES:
+For each job evaluation (skills, education, experience):
+- Always generate the 'reason' logically in English FIRST, then assign a 'score' (0-100) based on that reason. (100=Perfect, 75=Strong, 50=Partial, <50=Weak).
+- Provide up to 3 strengths, up to 3 weaknesses, and a 2-sentence summary tailored specifically to how the candidate fits THAT particular job.
 
-    Return JSON with the following fields:
-    - jobId (unique identifier for the job position)
-    - strengths (array of strengths)
-    - weaknesses (array of areas for improvement)
-    - reasonForPoints (array of reasons for each points given or deducted) weight by skill, experience, and education weight number. max score is 100.
-    - summary (analysis summary)
-    The response should be an array of objects, one for each job position.
-    `;
+### CONTEXT:
+[CANDIDATE PROFILE]
+"""
+${profile}
+"""
+
+[JOBS TO ANALYZE (ARRAY)]
+"""
+[${jobsToAnalyze.map((job) => JSON.stringify(job)).join('\n')}]
+"""
+
+Process the batch evaluation and return the JSON array now.
+`;
+
+    const weightMappedJobs = new Map<
+      string,
+      { skillWeight: number; educationWeight: number; experienceWeight: number }
+    >();
+    jobsToAnalyze.forEach((job) => {
+      weightMappedJobs.set(job.jobId, {
+        skillWeight: job.skillWeight,
+        educationWeight: job.educationWeight,
+        experienceWeight: job.experienceWeight,
+      });
+    });
 
     const responseSchema: SchemaProperty = {
       type: 'array',
@@ -503,51 +584,18 @@ export class AiService implements OnModuleInit {
       items: {
         type: 'object',
         properties: {
+          ...this.matchScoreResponseSchema.properties,
           jobId: {
             type: 'string',
             description: 'Unique identifier for the job position',
             enum: jobsIdList, // Restrict jobId to the provided list for better accuracy
           },
-          strengths: {
-            type: 'array',
-            description: 'List of strengths',
-            items: {
-              type: 'string',
-            },
-          },
-          weaknesses: {
-            type: 'array',
-            description: 'List of areas for improvement',
-            items: {
-              type: 'string',
-            },
-          },
-          reasonForPoints: {
-            type: 'array',
-            description:
-              'List of reasons for points given or deducted. weight by skill, experience, and education weight number. max score is 100.',
-            items: {
-              type: 'object',
-              properties: {
-                pointValue: {
-                  type: 'number',
-                  description: 'Point value',
-                },
-                reason: {
-                  type: 'string',
-                  description: 'Reason for the point value',
-                },
-              },
-            },
-          },
-          summary: {
-            type: 'string',
-            description: 'Analysis summary',
-          },
         },
         required: [
           'jobId',
-          'reasonForPoints',
+          'skillsAnalysis',
+          'educationAnalysis',
+          'experienceAnalysis',
           'strengths',
           'weaknesses',
           'summary',
@@ -560,13 +608,21 @@ export class AiService implements OnModuleInit {
       responseSchema,
     )) as AnalyzeResultDto[];
 
-    const results = resultsResponse.map((item) => ({
-      ...item,
-      aiScore: item.reasonForPoints.reduce(
-        (acc, curr) => acc + curr.pointValue,
-        0,
-      ),
-    }));
+    const results = resultsResponse.map((item) => {
+      const { skillWeight, experienceWeight, educationWeight } =
+        weightMappedJobs.get(item.jobId) || {
+          skillWeight: 34,
+          experienceWeight: 33,
+          educationWeight: 33,
+        };
+      return {
+        ...item,
+        aiScore:
+          (item.skillsAnalysis.score * skillWeight) / 100 +
+          (item.experienceAnalysis.score * experienceWeight) / 100 +
+          (item.educationAnalysis.score * educationWeight) / 100,
+      };
+    });
 
     results.map((item) => {
       item.profileId = profileId; // Attach profileId for later reference
@@ -612,7 +668,9 @@ export class AiService implements OnModuleInit {
       aiScore: item.aiScore,
       strengths: item.strengths,
       weaknesses: item.weaknesses,
-      reasonForPoints: item.reasonForPoints,
+      skillsAnalysis: item.skillsAnalysis,
+      experienceAnalysis: item.experienceAnalysis,
+      educationAnalysis: item.educationAnalysis,
       summary: item.summary,
       modelVersion: this.model,
       resumeTextUsed: profile,
@@ -637,10 +695,15 @@ export class AiService implements OnModuleInit {
         ? // eslint-disable-next-line @typescript-eslint/no-base-to-string
           item.weaknesses.map((s) => String(s))
         : [],
-      reasonForPoints: item.reasonForPoints as {
-        pointValue: number;
+      skillsAnalysis: item.skillsAnalysis as { score: number; reason: string },
+      experienceAnalysis: item.experienceAnalysis as {
+        score: number;
         reason: string;
-      }[],
+      },
+      educationAnalysis: item.educationAnalysis as {
+        score: number;
+        reason: string;
+      },
       summary: item.summary,
     }));
 
