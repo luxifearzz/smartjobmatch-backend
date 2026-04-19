@@ -98,8 +98,13 @@ export class BookmarksService {
                   profile: {
                     userId,
                   },
-                  resumeUrlUsed: profile?.resumeUrl,
+                  ...(profile && {
+                    createdAt: { gte: profile.updatedAt },
+                    resumeUrlUsed: profile.resumeUrl,
+                  }),
                 },
+                orderBy: { createdAt: 'desc' },
+                take: 1,
               },
             },
           }, // 👈 ดึงข้อมูลงานมาด้วย

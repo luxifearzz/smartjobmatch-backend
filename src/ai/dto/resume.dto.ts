@@ -6,6 +6,8 @@ export class ResumeDto {
   readonly lastName?: string;
   readonly phone?: string;
   readonly summary?: string;
+  readonly linkedInUrl?: string;
+  readonly githubUrl?: string;
   readonly interestedCategories?: Array<string>;
   readonly experiences?: Array<ExperienceDto>;
   readonly educations?: Array<EducationDto>;

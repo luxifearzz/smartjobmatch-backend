@@ -37,6 +37,9 @@ export class CreateProfileDto {
     description: 'Phone number of the user (in Thailand format)',
     example: '0812345678',
   })
+  @Transform(({ value }): string | undefined =>
+    value === '' ? undefined : value,
+  )
   @IsOptional()
   @IsPhoneNumber('TH', { message: 'Please enter a valid Thai phone number' })
   phone?: string;

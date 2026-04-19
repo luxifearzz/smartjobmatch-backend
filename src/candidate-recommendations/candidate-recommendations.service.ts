@@ -100,7 +100,8 @@ You are an Expert Senior Recruiter and AI Talent Analyst. Your task is to evalua
 
 ### REASONING & SCORING GUIDELINES:
 For each candidate evaluation (skills, education, experience):
-- Always generate the 'reason' logically in English FIRST, then assign a 'score' (0-100) based on that reason. (100=Perfect, 75=Strong, 50=Partial, <50=Weak).
+- Always generate the 'reason' logically in English FIRST, then assign a 'score' (0-100) based on that reason. (100=Exact/Perfect, 75-99=Strong, 50-74=Partial, <50=Weak).
+- ANTI-HEDGING RULE: If the candidate's qualification exactly matches the job's requirement, you MUST give a score of exactly 100 for that category. Do not give 95 or 98 just because they don't "exceed" requirements. 100 means fully qualified.
 - Provide up to 3 strengths, up to 3 weaknesses, and a 2-sentence summary tailored specifically to how THAT particular candidate fits the job.
 
 ### CONTEXT:
@@ -137,6 +138,7 @@ ${JSON.stringify(job)}
         summary: true,
         resumeText: true,
         resumeUrl: true,
+        updatedAt: true,
         experiences: {
           select: {
             jobTitle: true,
@@ -169,21 +171,30 @@ ${JSON.stringify(job)}
       },
     });
 
-    // * find existing results that use old resume
-    const existingResults = await this.prisma.aiAnalysisResult.findMany({
-      where: {
-        jobPostId: jobId,
-        resumeUrlUsed: {
-          // ? TODO: consider filter by other method (ex. last update datetime)
-          in: candidate.map((c) => c.resumeUrl!),
-        },
-      },
-    });
+    const candidateUpdatedAtMap = new Map(
+      candidate.map((c) => [c.id, c.updatedAt]),
+    );
 
-    const existingSet = new Set(existingResults.map((r) => r.resumeUrlUsed));
+    // * find existing results still valid (created after each profile's updatedAt)
+    const existingResultsRaw =
+      candidate.length === 0
+        ? []
+        : await this.prisma.aiAnalysisResult.findMany({
+            where: {
+              jobPostId: jobId,
+              OR: candidate.map((c) => ({
+                AND: [{ profileId: c.id }, { createdAt: { gte: c.updatedAt } }],
+              })),
+            },
+          });
+    const existingResults = existingResultsRaw.filter(
+      (r) => r.createdAt >= candidateUpdatedAtMap.get(r.profileId)!,
+    );
+
+    const existingSet = new Set(existingResults.map((r) => r.profileId));
 
     const candidateWithoutExistResult = candidate.filter(
-      (c) => !existingSet.has(c.resumeUrl),
+      (c) => !existingSet.has(c.id),
     );
 
     const responseSchema: SchemaProperty = {
@@ -440,6 +451,9 @@ Process the batch evaluation and return the JSON array now.
           where: {
             jobPostId: jobId,
           },
+          orderBy: {
+            createdAt: 'desc', // ✅ บังคับเรียงให้ใบใหม่สุดอยู่ index [0]
+          },
           select: {
             aiScore: true,
             strengths: true,
@@ -453,6 +467,7 @@ Process the batch evaluation and return the JSON array now.
             snapshottedEducation: true,
             snapshottedExperience: true,
             snapshottedSkills: true,
+            createdAt: true,
           },
         },
         interestedCategories: {
@@ -463,19 +478,25 @@ Process the batch evaluation and return the JSON array now.
       },
     });
 
-    const filtered = candidates.map((profile) => ({
-      ...profile,
-      aiAnalysisResults: profile.aiAnalysisResults.filter(
-        (ai) => ai.resumeUrlUsed === profile.resumeUrl,
-      ),
-    }));
+    const filtered = candidates.map((profile) => {
+      // ✅ กรองเอาเฉพาะอันที่ใหม่กว่าการแก้ไขโปรไฟล์ล่าสุด
+      const validResults = profile.aiAnalysisResults.filter(
+        (ai) => ai.createdAt >= profile.updatedAt,
+      );
 
-    // TODO: if everything in finished, return something
+      return {
+        ...profile,
+        // ✅ ส่งกลับไปแค่อันใหม่สุดอันเดียว (หรือจะส่งไปเป็น Array เหมือนเดิมก็ได้ แต่ให้เหลือแค่อันล่าสุด)
+        aiAnalysisResults: validResults.length > 0 ? [validResults[0]] : [],
+      };
+    });
+
     return filtered.sort((a, b) => {
+      // ✅ แก้ไขบั๊ก Typo aScore / bScore เรียบร้อย
       const bScore =
         b.aiAnalysisResults.length > 0 ? b.aiAnalysisResults[0].aiScore : 0;
       const aScore =
-        a.aiAnalysisResults.length > 0 ? b.aiAnalysisResults[0].aiScore : 0;
+        a.aiAnalysisResults.length > 0 ? a.aiAnalysisResults[0].aiScore : 0;
       return bScore - aScore;
     });
 

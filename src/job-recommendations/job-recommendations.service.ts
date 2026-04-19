@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Prisma, Experience } from '@prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
+import { Experience, Prisma } from '@prisma/client';
 import { AiService } from '../ai/ai.service';
+import { PrismaService } from '../prisma/prisma.service';
 
 // ============================================================================
 // 1️⃣ Type Definitions
@@ -162,7 +162,7 @@ export class JobRecommendationsService {
       return this.aiService.analyzeMultipleJobsForProfile(
         userId,
         profile.id,
-        profile.resumeUrl || '',
+        profile.updatedAt,
         profileSummary,
         jobsInfo,
       );

@@ -137,7 +137,7 @@ export class AiService implements OnModuleInit {
           model: this.model,
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
           config: {
-            temperature: 0.1,
+            temperature: 0,
             responseMimeType: 'application/json',
             responseSchema: responseSchema,
           },
@@ -170,6 +170,7 @@ You are an Elite HR Data Extraction AI. Your primary task is to extract factual 
 2. MISSING DATA HANDLING: If a specific piece of information (e.g., phone number, soft skills, specific dates) is not found, DO NOT include that key in the output, or return an empty array if the expected type is an array. NEVER use placeholder strings like 'NULL', 'N/A', 'Unknown', or 'Not Mentioned'.
 3. DATE FORMATTING: Ensure all dates (startDate, endDate) are formatted as ISO 8601 (YYYY-MM-DD) if the exact day is known, or default to the first day of the month (YYYY-MM-01) if only the month and year are provided.
 4. CATEGORIZATION: For 'degreeLevelCode' and 'interestedCategories', strictly map the extracted data to the provided ENUM values.
+5. INFER CATEGORIES: If 'interestedCategories' is not found in the resume, this is the only time to infer the categories based on the 'skills' and other relevant information. give at least 2 categories.
 
 ### CONTEXT (RAW RESUME TEXT):
 """
@@ -211,9 +212,17 @@ Extract the data and return the structured JSON object now.
           description:
             'Profile summary including key capabilities and important experience (maximum 500 words)',
         },
+        linkedInUrl: {
+          type: 'string',
+          description: 'LinkedIn profile URL (if available)',
+        },
+        githubUrl: {
+          type: 'string',
+          description: 'GitHub profile URL (if available)',
+        },
         interestedCategories: {
           type: 'array',
-          description: `This user's interest category array (e.g., ${categoryList.join(', ')})`,
+          description: `This user's interest category array. infer from this user relevant information (e.g., ${categoryList.join(', ')})`,
           items: {
             type: 'string',
             enum: categoryList,
@@ -337,6 +346,7 @@ Extract the data and return the structured JSON object now.
         'experiences',
         'educations',
         'skills',
+        'interestedCategories',
       ],
     };
 
@@ -344,14 +354,17 @@ Extract the data and return the structured JSON object now.
   }
 
   private async findAnalysisResultExist(
-    resumeUrlUsed: string,
+    profileId: string,
+    profileUpdatedAt: Date,
     jobId: string,
   ): Promise<AiAnalysisResult | undefined> {
     const aiAnalysisResult = await this.prisma.aiAnalysisResult.findFirst({
       where: {
-        resumeUrlUsed: resumeUrlUsed,
+        createdAt: { gte: profileUpdatedAt },
+        profileId,
         jobPostId: jobId,
       },
+      orderBy: { createdAt: 'desc' },
     });
     return aiAnalysisResult || undefined;
   }
@@ -369,7 +382,8 @@ Extract the data and return the structured JSON object now.
     if (!profile.resumeUrl) throw new NotFoundException('Resume not found.');
 
     const existedAnalysisResult = await this.findAnalysisResultExist(
-      profile.resumeUrl,
+      profile.id,
+      profile.updatedAt,
       analyzeJobMatchingDto.jobId,
     );
 
@@ -387,7 +401,6 @@ Extract the data and return the structured JSON object now.
         summary: existedAnalysisResult.summary,
       };
 
-    // TODO: change prompt to match new responseSchema
     const prompt = `
 You are an Expert Senior Recruiter and AI Talent Analyst. Your task is to strictly evaluate a candidate's profile against a Job Description and provide a comprehensive, structured analysis.
 
@@ -395,11 +408,14 @@ You are an Expert Senior Recruiter and AI Talent Analyst. Your task is to strict
 For each core category ('skillsAnalysis', 'educationAnalysis', 'experienceAnalysis'):
 1. Step 1 (Reasoning): First, analyze the candidate's qualifications against the job requirements. Write a concise, logical explanation in the 'reason' field in English.
 2. Step 2 (Scoring): Based on your reasoning, assign a 'score' from 0 to 100.
-   - 100: Perfect match (Exceeds all requirements)
+   - 100: Exact or Perfect match (Fully meets or exceeds the stated requirements)
    - 75-99: Strong match (Meets most key requirements)
    - 50-74: Partial match (Meets some requirements, needs training)
    - 1-49: Weak match (Lacks fundamental requirements)
    - 0: Completely irrelevant
+
+### ANTI-HEDGING RULE (CRITICAL):
+Do NOT hesitate to give a perfect 100 if the candidate meets the exact requirements asked for in the job description. Do not artificially lower scores to 95 or 98 out of a bias that "nobody is perfect". 100 means "fully qualified for the requirement", not "flawless in every aspect of life".
 
 ### EXPLICIT CONSTRAINTS:
 - 'strengths': List exactly the top 3 strengths as concise strings.
@@ -437,19 +453,19 @@ Evaluate the candidate and return the structured JSON object now.
     result.jobId = analyzeJobMatchingDto.jobId; // Attach jobId for later reference
     result.profileId = analyzeJobMatchingDto.profileId; // Attach profileId for later reference
 
-    console.log(`
-PROMPT:
-${prompt}
-===
-RESPONSE:
-${JSON.stringify(result, null, 2)}
-===
-AI Skills score: ${result.skillsAnalysis.score} (weight ${analyzeJobMatchingDto.skillWeight}%)
-AI Education score: ${result.educationAnalysis.score} (weight ${analyzeJobMatchingDto.educationWeight}%)
-AI Experience score: ${result.experienceAnalysis.score} (weight ${analyzeJobMatchingDto.experienceWeight}%)
--
-Final Score after weighted: ${result.aiScore}
-`);
+    //     console.log(`
+    // PROMPT:
+    // ${prompt}
+    // ===
+    // RESPONSE:
+    // ${JSON.stringify(result, null, 2)}
+    // ===
+    // AI Skills score: ${result.skillsAnalysis.score} (weight ${analyzeJobMatchingDto.skillWeight}%)
+    // AI Education score: ${result.educationAnalysis.score} (weight ${analyzeJobMatchingDto.educationWeight}%)
+    // AI Experience score: ${result.experienceAnalysis.score} (weight ${analyzeJobMatchingDto.experienceWeight}%)
+    // -
+    // Final Score after weighted: ${result.aiScore}
+    // `);
 
     const profileData = await this.prisma.profile.findUniqueOrThrow({
       where: {
@@ -515,7 +531,7 @@ Final Score after weighted: ${result.aiScore}
   async analyzeMultipleJobsForProfile(
     triggeredByUserId: string,
     profileId: string,
-    resumeUrl: string,
+    updatedAt: Date,
     profile: string,
     jobsInfo: {
       jobId: string;
@@ -528,7 +544,7 @@ Final Score after weighted: ${result.aiScore}
     const preResults = await this.prisma.aiAnalysisResult.findMany({
       where: {
         profileId,
-        resumeUrlUsed: resumeUrl,
+        createdAt: { gte: updatedAt },
         jobPostId: { in: jobsInfo.map((job) => job.jobId) },
       },
     });
@@ -549,8 +565,10 @@ You are an Expert Senior Recruiter and AI Talent Analyst. Your task is to evalua
 
 ### REASONING & SCORING GUIDELINES:
 For each job evaluation (skills, education, experience):
-- Always generate the 'reason' logically in English FIRST, then assign a 'score' (0-100) based on that reason. (100=Perfect, 75=Strong, 50=Partial, <50=Weak).
+- Always generate the 'reason' logically in English FIRST, then assign a 'score' (0-100) based on that reason. (100=Exact/Perfect, 75-99=Strong, 50-74=Partial, <50=Weak).
+- ANTI-HEDGING RULE: If the candidate's qualification exactly matches the job's requirement, you MUST give a score of exactly 100 for that category. Do not give 95 or 98 just because they don't "exceed" requirements. 100 means fully qualified.
 - Provide up to 3 strengths, up to 3 weaknesses, and a 2-sentence summary tailored specifically to how the candidate fits THAT particular job.
+- If some sort of skills can be infer that the person has other skill (like Next.js can infer that can be React.js), please infer them.
 
 ### CONTEXT:
 [CANDIDATE PROFILE]
@@ -607,6 +625,21 @@ Process the batch evaluation and return the JSON array now.
       prompt,
       responseSchema,
     )) as AnalyzeResultDto[];
+
+    //     console.log(`
+    // Batch analyze result:
+    // ${resultsResponse
+    //   .map((item) => {
+    //     const simplifyData = {
+    //       jobId: item.jobId,
+    //       skillsScore: item.skillsAnalysis.score,
+    //       experienceScore: item.experienceAnalysis.score,
+    //       educationScore: item.educationAnalysis.score,
+    //     };
+    //     return JSON.stringify(simplifyData, null, 2);
+    //   })
+    //   .join('\n')}
+    //       `);
 
     const results = resultsResponse.map((item) => {
       const { skillWeight, experienceWeight, educationWeight } =
@@ -674,7 +707,7 @@ Process the batch evaluation and return the JSON array now.
       summary: item.summary,
       modelVersion: this.model,
       resumeTextUsed: profile,
-      resumeUrlUsed: resumeUrl,
+      resumeUrlUsed: profileData.resumeUrl,
       snapshottedEducation: JSON.stringify(eduSnapshotted),
       snapshottedExperience: JSON.stringify(expSnapshotted),
       snapshottedSkills: skillsSnapshotted,

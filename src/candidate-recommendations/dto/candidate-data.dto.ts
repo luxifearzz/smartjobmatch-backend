@@ -3,6 +3,7 @@ export class CandidateDataDto {
   summary!: string | null;
   resumeText!: string | null;
   resumeUrl!: string | null;
+  updatedAt!: Date;
   experiences!: {
     summary: string | null;
     descriptions: string[];

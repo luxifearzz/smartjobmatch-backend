@@ -29,8 +29,9 @@ export class ProfileBackgroundsService {
               code: true,
             },
           }),
-          tx.profile.findUniqueOrThrow({
+          tx.profile.update({
             where: { userId },
+            data: { updatedAt: new Date() },
             select: {
               id: true,
             },
@@ -76,8 +77,9 @@ export class ProfileBackgroundsService {
           tx.experience.deleteMany({
             where: { profile: { userId } },
           }),
-          tx.profile.findUniqueOrThrow({
+          tx.profile.update({
             where: { userId },
+            data: { updatedAt: new Date() },
             select: {
               id: true,
             },
@@ -110,8 +112,9 @@ export class ProfileBackgroundsService {
           tx.profileSkill.deleteMany({
             where: { profile: { userId } },
           }),
-          tx.profile.findUniqueOrThrow({
+          tx.profile.update({
             where: { userId },
+            data: { updatedAt: new Date() },
             select: {
               id: true,
             },

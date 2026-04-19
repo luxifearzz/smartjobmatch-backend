@@ -1,11 +1,56 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import * as fs from 'fs';
+import { join } from 'path';
 import { ResumeDto } from 'src/ai/dto/resume.dto';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 
 @Injectable()
 export class ProfilesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly configService: ConfigService,
+  ) {}
+
+  private deleteLocalProfilePictureIfExists(url: string | null | undefined): void {
+    if (!url) return;
+    try {
+      const parsed = new URL(url);
+      if (!parsed.pathname.includes('/uploads/profile-pictures/')) return;
+      const localPath = join(process.cwd(), parsed.pathname.replace(/^\//, ''));
+      if (fs.existsSync(localPath)) {
+        fs.unlinkSync(localPath);
+      }
+    } catch {
+      // ignore invalid URLs or non-absolute paths
+    }
+  }
+
+  async setProfilePictureFromUpload(
+    userId: string,
+    file: Express.Multer.File,
+  ) {
+    const existing = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { profilePictureUrl: true },
+    });
+    if (existing?.profilePictureUrl) {
+      this.deleteLocalProfilePictureIfExists(existing.profilePictureUrl);
+    }
+
+    const publicBase =
+      this.configService.get<string>('PUBLIC_APP_URL')?.replace(/\/$/, '') ??
+      `http://localhost:${this.configService.get<number>('PORT') ?? 3000}`;
+    const profilePictureUrl = `${publicBase}/uploads/profile-pictures/${file.filename}`;
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { profilePictureUrl },
+    });
+
+    return this.findMy(userId);
+  }
 
   private readonly profileInclude = {
     interestedCategories: {
@@ -119,6 +164,8 @@ export class ProfilesService {
             isResumeAnalyzed: true,
             resumeText,
             summary,
+            linkedInUrl: resumeDto.linkedInUrl,
+            githubUrl: resumeDto.githubUrl,
             userId,
             interestedCategories: interestedCategories?.length
               ? {
@@ -137,6 +184,8 @@ export class ProfilesService {
             isResumeAnalyzed: true,
             resumeText,
             summary,
+            linkedInUrl: resumeDto.linkedInUrl,
+            githubUrl: resumeDto.githubUrl,
             interestedCategories: {
               set: interestedCategories?.length
                 ? interestedCategories.map((name) => ({

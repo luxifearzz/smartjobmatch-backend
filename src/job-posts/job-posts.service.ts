@@ -391,10 +391,11 @@ export class JobPostsService {
     const {
       query,
       location,
-      workplaceType, // String: 'ON_SITE', 'HYBRID', 'REMOTE'
-      employmentType, // String: 'Full-time', 'Part-time', 'Contract'
-      salaryMin, // Number
-      salaryMax, // Number
+      workplaceType,
+      employmentType,
+      salaryMin,
+      salaryMax,
+      category,
       page = 1,
       limit = 20,
     } = dto;
@@ -404,19 +405,18 @@ export class JobPostsService {
     // คำนวณจุดเริ่มต้น (Offset)
     const skip = (page - 1) * limit;
 
-    let profileId: string | undefined;
-    let resumeUrl: string | null = null;
+    let profileId: string | null = null;
+    let profileUpdatedAt: Date | null = null;
 
     if (userId) {
       const profile = await this.prisma.profile.findUnique({
         where: { userId },
-        select: { id: true, resumeUrl: true },
+        select: { id: true, updatedAt: true },
       });
-      profileId = profile?.id;
-      resumeUrl = profile?.resumeUrl || null;
+      // ใช้ || null เพื่อป้องกันกรณีเป็น undefined
+      profileId = profile?.id || null;
+      profileUpdatedAt = profile?.updatedAt || null;
     }
-
-    const hasValidResumeForScore = Boolean(profileId && resumeUrl);
 
     // สร้าง Array เก็บเงื่อนไข WHERE พื้นฐาน
     const conditions: Prisma.Sql[] = [Prisma.sql`jp."isActive" = true`];
@@ -425,7 +425,7 @@ export class JobPostsService {
     let categoryJoin = Prisma.empty;
     let locationJoin = Prisma.empty;
     let applicationJoin = Prisma.empty;
-    let employmentTypeJoin = Prisma.empty; // สำหรับ JOIN หาชื่อของ EmploymentType
+    let employmentTypeJoin = Prisma.empty;
 
     // A. เงื่อนไขค้นหาด้วย Query (Keywords)
     if (tokens && tokens.length > 0) {
@@ -450,17 +450,12 @@ export class JobPostsService {
       )`);
     }
 
-    // --- (NEW) เงื่อนไขการ Filter เพิ่มเติม ---
-
-    // C. Filter ด้วย Workplace Type (ENUM String)
+    // C. Filter ด้วย Workplace Type
     if (workplaceType) {
-      // เนื่องจาก workplaceType ใน Prisma Schema เป็น Enum จะถูกเก็บเป็น String ใน PostgreSQL
-      // ใช้ตัวแปรโดยตรงได้เลย (ระวังเรื่องการรับค่าจาก DTO ต้องตรงกับ Enum เช่น 'ON_SITE')
-      // ถ้ามีการส่งค่าแบบ Type-safe จาก DTO มาแล้ว สามารถใช้ cast `::"WorkplaceType"` ได้
       conditions.push(Prisma.sql`jp."workplaceType"::text = ${workplaceType}`);
     }
 
-    // D. Filter ด้วย Employment Type (ต้อง JOIN กับตาราง EmploymentType เพื่อดึงชื่อ)
+    // D. Filter ด้วย Employment Type
     if (employmentType && employmentType.trim() !== '') {
       employmentTypeJoin = Prisma.sql`LEFT JOIN "EmploymentType" et ON jp."employmentTypeId" = et.id`;
       conditions.push(Prisma.sql`et.name = ${employmentType}`);
@@ -468,20 +463,45 @@ export class JobPostsService {
 
     // E. Filter ด้วย Salary (เงินเดือน)
     if (salaryMin !== undefined) {
-      // กรองงานที่ให้เงินเดือนสูงสุด (salaryMax) มากกว่าหรือเท่ากับเงินเดือนขั้นต่ำที่ผู้ใช้ต้องการ
       conditions.push(Prisma.sql`jp."salaryMax" >= ${salaryMin}`);
     }
     if (salaryMax !== undefined) {
-      // กรองงานที่ให้เงินเดือนขั้นต่ำ (salaryMin) น้อยกว่าหรือเท่ากับเงินเดือนสูงสุดที่ผู้ใช้รับได้
       conditions.push(Prisma.sql`jp."salaryMin" <= ${salaryMax}`);
     }
 
-    // --- จบเงื่อนไขการ Filter ---
+    // F. Filter ด้วย Category (ชื่อหมวดหมู่)
+    if (category && category.trim() !== '') {
+      if (!tokens || tokens.length === 0) {
+        categoryJoin = Prisma.sql`LEFT JOIN "Category" c ON jp."categoryId" = c.id`;
+      }
+      const catSearch = `%${category.trim()}%`;
+      conditions.push(Prisma.sql`c.name ILIKE ${catSearch}`);
+    }
 
-    // F. เงื่อนไข "ไม่รวมงานที่สมัครไปแล้ว"
-    if (userId && profileId) {
+    // G. เงื่อนไข "ไม่รวมงานที่สมัครไปแล้ว"
+    if (profileId) {
       applicationJoin = Prisma.sql`LEFT JOIN "Application" app ON jp.id = app."jobPostId" AND app."profileId" = ${profileId}`;
       conditions.push(Prisma.sql`app.id IS NULL`);
+    }
+
+    // --- (FIX) สร้าง Dynamic JOIN และ ORDER BY สำหรับ AI Score ---
+    let aiJoin = Prisma.empty;
+    let orderByClause = Prisma.sql`ORDER BY jp."postedAt" DESC`;
+
+    if (profileId && profileUpdatedAt) {
+      // ทำ Subquery เฉพาะกรณีที่มี Profile
+      // Latest analysis per job (after profile update), not MAX(aiScore) across rows
+      aiJoin = Prisma.sql`
+        LEFT JOIN (
+          SELECT DISTINCT ON ("jobPostId") "jobPostId", "aiScore"
+          FROM "AiAnalysisResult"
+          WHERE "profileId" = ${profileId}
+            AND "createdAt" >= ${profileUpdatedAt}
+          ORDER BY "jobPostId", "createdAt" DESC
+        ) aar ON jp.id = aar."jobPostId"
+      `;
+      // หากมีการ JOIN แล้ว ให้ปรับ ORDER BY ให้เรียงตามคะแนนก่อน
+      orderByClause = Prisma.sql`ORDER BY aar."aiScore" DESC NULLS LAST, jp."postedAt" DESC`;
     }
 
     // นำเงื่อนไขทั้งหมดมาประกอบรวมกันด้วย AND
@@ -495,14 +515,9 @@ export class JobPostsService {
         ${locationJoin}
         ${employmentTypeJoin}
         ${applicationJoin}
-        LEFT JOIN "AiAnalysisResult" aar 
-            ON jp.id = aar."jobPostId" 
-            AND aar."profileId" = ${profileId || null}
-            AND aar."resumeUrlUsed" = ${resumeUrl || null}
+        ${aiJoin}
         ${whereClause}
-        ORDER BY 
-            aar."aiScore" DESC NULLS LAST, 
-            jp."postedAt" DESC
+        ${orderByClause}
         LIMIT ${limit} OFFSET ${skip}
     `;
 
@@ -535,11 +550,18 @@ export class JobPostsService {
       },
       include: {
         ...this.jobPostInclude,
-        aiAnalysisResults: hasValidResumeForScore
-          ? {
-              where: { profileId, resumeUrlUsed: resumeUrl as string },
-            }
-          : false,
+        // (FIX) ดึงผล AI มาเฉพาะกรณีที่มีโปรไฟล์ และตั้งเงื่อนไข >= ให้ตรงกับ Raw Query
+        aiAnalysisResults:
+          profileId && profileUpdatedAt
+            ? {
+                where: {
+                  profileId: profileId,
+                  createdAt: { gte: profileUpdatedAt },
+                },
+                orderBy: { createdAt: 'desc' },
+                take: 1,
+              }
+            : false,
       },
     });
 

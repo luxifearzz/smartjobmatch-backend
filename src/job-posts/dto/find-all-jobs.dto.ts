@@ -70,6 +70,14 @@ export class FindAllJobsDto {
   @Min(0)
   salaryMax?: number;
 
+  @ApiPropertyOptional({
+    description: 'Category',
+    example: 'Software Development',
+  })
+  @IsOptional()
+  @IsString()
+  category?: string;
+
   @ApiPropertyOptional({ description: 'page number', minimum: 1, default: 1 })
   @IsOptional()
   @Type(() => Number)
