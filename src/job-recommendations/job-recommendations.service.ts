@@ -170,6 +170,12 @@ export class JobRecommendationsService {
 
     const batchResults = await Promise.all(batchPromises);
     const finalResults = batchResults.flat();
+    await this.prisma.profile.update({
+      where: { userId },
+      data: {
+        isResumeAnalyzed: true,
+      },
+    });
 
     // ---------------------------------------------------------
     // 6. Final Sort & Return

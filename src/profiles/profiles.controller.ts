@@ -246,7 +246,9 @@ export class ProfilesController {
   @Post('me/profile-picture')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.APPLICANT)
-  @ApiOperation({ summary: 'Upload profile picture (stored under uploads/profile-pictures)' })
+  @ApiOperation({
+    summary: 'Upload profile picture (stored under uploads/profile-pictures)',
+  })
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
     FileInterceptor('file', {

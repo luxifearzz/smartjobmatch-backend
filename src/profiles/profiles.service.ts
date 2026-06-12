@@ -13,7 +13,9 @@ export class ProfilesService {
     private readonly configService: ConfigService,
   ) {}
 
-  private deleteLocalProfilePictureIfExists(url: string | null | undefined): void {
+  private deleteLocalProfilePictureIfExists(
+    url: string | null | undefined,
+  ): void {
     if (!url) return;
     try {
       const parsed = new URL(url);
@@ -27,10 +29,7 @@ export class ProfilesService {
     }
   }
 
-  async setProfilePictureFromUpload(
-    userId: string,
-    file: Express.Multer.File,
-  ) {
+  async setProfilePictureFromUpload(userId: string, file: Express.Multer.File) {
     const existing = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { profilePictureUrl: true },
@@ -161,7 +160,7 @@ export class ProfilesService {
             resumeFileName,
             resumeUploadDate: new Date(),
             resumeFilePath: filePath,
-            isResumeAnalyzed: true,
+            isResumeAnalyzed: false,
             resumeText,
             summary,
             linkedInUrl: resumeDto.linkedInUrl,
@@ -181,7 +180,7 @@ export class ProfilesService {
             resumeFileName,
             resumeUploadDate: new Date(),
             resumeFilePath: filePath,
-            isResumeAnalyzed: true,
+            isResumeAnalyzed: false,
             resumeText,
             summary,
             linkedInUrl: resumeDto.linkedInUrl,
